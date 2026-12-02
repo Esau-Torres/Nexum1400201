@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Docente;
 
 use App\Http\Controllers\Controller;
+use App\Enums\EstadoCiclo;
 use App\Models\Academico\Calificacion;
+use App\Models\Academico\ConfiguracionAcademica;
 use App\Models\Academico\CategoriaEvaluacion;
 use App\Models\Academico\Evaluaciones;
 use App\Models\Academico\PeriodoEvaluacion;
@@ -39,9 +41,11 @@ class NotasMateriaController extends Controller
             abort(403, 'No tienes permiso para acceder a esta sección.');
         }
 
+        $cerrado = $seccion->cicloLectivo->estado === EstadoCiclo::CERRADO;
+
         // 2. Obtener períodos del ciclo de esta sección (ordenados)
         $periodos = PeriodoEvaluacion::where('id_ciclo_lectivo', $seccion->id_ciclo_lectivo)
-            ->where('estado', 'ACTIVO')
+            ->when(!$cerrado, fn ($q) => $q->where('estado', 'ACTIVO'))
             ->orderBy('numero_periodo')
             ->get();
 
@@ -65,7 +69,7 @@ class NotasMateriaController extends Controller
             },
         ])
             ->where('id_seccion', $seccionId)
-            ->where('estado_materia', 'CURSANDO')
+            ->whereIn('estado_materia', $cerrado ? ['APROBADA', 'REPROBADA'] : ['CURSANDO'])
             ->get()
             ->sortBy(fn($d) => optional(optional(optional($d->inscripcion)->alumno)->usuario)->name ?? '');
 
@@ -80,7 +84,9 @@ class NotasMateriaController extends Controller
         }
 
         // 6. Preparar datos de estudiantes con notas mapeadas por evaluación
-        $estudiantes = $detalleInscripciones->map(function ($detalle) {
+        $minimas = ConfiguracionAcademica::whereIn('id_carrera', $detalleInscripciones->pluck('inscripcion.alumno.id_carrera')->unique())
+            ->pluck('nota_minima_aprobatoria', 'id_carrera');
+        $estudiantes = $detalleInscripciones->map(function ($detalle) use ($minimas) {
             $alumno = $detalle->inscripcion?->alumno;
             $usuario = $alumno?->usuario;
 
@@ -92,6 +98,9 @@ class NotasMateriaController extends Controller
             return (object) [
                 'detalle_inscripcion_id' => $detalle->detalle_inscripcion_id,
                 'nombre' => $usuario?->name ?? 'Sin nombre',
+                'nota_oficial' => $detalle->promedio_final,
+                'estado_materia' => $detalle->estado_materia,
+                'nota_minima' => $minimas->get($alumno?->id_carrera, 6),
                 'codigo' => $alumno?->codigo_estudiante ?? 'S/C',
                 'notas' => $notas,
             ];
@@ -108,6 +117,7 @@ class NotasMateriaController extends Controller
 
         return view('docente.notas_materia', [
             'materia' => $materia,
+            'cerrado' => $cerrado,
             'seccionId' => $seccionId,
             'evaluacionesPorPeriodo' => $evaluacionesPorPeriodo,
             'estudiantes' => $estudiantes,

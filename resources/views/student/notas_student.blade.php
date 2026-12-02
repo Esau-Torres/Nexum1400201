@@ -134,10 +134,10 @@
                                         <div class="materia-grade">
                                             <span>Nota final</span>
 
-                                            <strong class="{{ $notaFinal >= 6
+                                            <strong class="{{ $sec['aprobada']
                                                 ? 'nota-aprobada'
-                                                : ($porcentajeCubierto > 0 ? 'nota-reprobada' : 'text-muted') }}">
-                                                {{ $porcentajeCubierto > 0
+                                                : (($porcentajeCubierto > 0 || $sec['definitiva']) ? 'nota-reprobada' : 'text-muted') }}">
+                                                {{ ($porcentajeCubierto > 0 || $sec['definitiva'])
                                                     ? number_format($notaFinal, 1)
                                                     : '—' }}
                                             </strong>
@@ -243,10 +243,10 @@
                                                     </td>
 
                                                     <td class="text-center">
-                                                        <span class="fw-bold fs-5 promedio-display {{ $notaFinal >= 6
+                                                        <span class="fw-bold fs-5 promedio-display {{ $sec['aprobada']
                                                             ? 'nota-aprobada'
-                                                            : ($porcentajeCubierto > 0 ? 'nota-reprobada' : '') }}">
-                                                            {{ $porcentajeCubierto > 0
+                                                            : (($porcentajeCubierto > 0 || $sec['definitiva']) ? 'nota-reprobada' : '') }}">
+                                                            {{ ($porcentajeCubierto > 0 || $sec['definitiva'])
                                                                 ? number_format($notaFinal, 1)
                                                                 : '—' }}
                                                         </span>
@@ -321,10 +321,10 @@
                                         <div>
                                             <span>Nota final</span>
 
-                                            <strong class="{{ $notaFinal >= 6
+                                            <strong class="{{ $sec['aprobada']
                                                 ? 'nota-aprobada'
-                                                : ($porcentajeCubierto > 0 ? 'nota-reprobada' : 'text-muted') }}">
-                                                {{ $porcentajeCubierto > 0
+                                                : (($porcentajeCubierto > 0 || $sec['definitiva']) ? 'nota-reprobada' : 'text-muted') }}">
+                                                {{ ($porcentajeCubierto > 0 || $sec['definitiva'])
                                                     ? number_format($notaFinal, 1)
                                                     : '—' }}
                                             </strong>
@@ -345,7 +345,7 @@
 
                                     @if ($porcentajeCubierto < 100)
                                         <span class="text-warning">
-                                            · Aún hay evaluaciones pendientes de calificar.
+                                            {{ $sec['definitiva'] ? '· Las evaluaciones sin calificación aportaron cero al cierre.' : '· Aún hay evaluaciones pendientes de calificar.' }}
                                         </span>
                                     @endif
 
@@ -377,15 +377,15 @@
 
             @php
                 $materiasCalificadas = $secciones->filter(
-                    fn ($s) => ($s['porcentaje_cubierto'] ?? 0) > 0
+                    fn ($s) => $s['definitiva'] || ($s['porcentaje_cubierto'] ?? 0) > 0
                 );
 
                 $aprobadas = $materiasCalificadas->filter(
-                    fn ($s) => ($s['nota_final_redondeada'] ?? 0) >= 6
+                    fn ($s) => $s['aprobada']
                 )->count();
 
                 $reprobadas = $materiasCalificadas->filter(
-                    fn ($s) => ($s['nota_final_redondeada'] ?? 0) < 6
+                    fn ($s) => !$s['aprobada']
                 )->count();
 
                 $promedioGeneral = $materiasCalificadas->isNotEmpty()
@@ -430,7 +430,7 @@
                             <div class="general-indicador promedio-destacado">
                                 <span>Promedio General</span>
 
-                                <strong class="{{ $promedioGeneral !== null && $promedioGeneral >= 6
+                                <strong class="{{ $promedioGeneral !== null && $promedioGeneral >= $minima
                                     ? 'nota-aprobada'
                                     : 'text-danger' }}">
                                     {{ $promedioGeneral !== null

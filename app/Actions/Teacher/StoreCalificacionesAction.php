@@ -2,6 +2,7 @@
 
 namespace App\Actions\Teacher;
 
+use App\Models\Academico\CicloLectivo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -15,7 +16,7 @@ class StoreCalificacionesAction
                 ->join('docentes', 'seccion.id_docente', '=', 'docentes.docente_id')
                 ->where('seccion.seccion_id', $seccionId)
                 ->where('docentes.id_usuario', $userId)
-                ->first();
+                ->first(['seccion.id_ciclo_lectivo']);
 
             if (!$seccion) {
                 return [
@@ -44,7 +45,8 @@ class StoreCalificacionesAction
             $updated = 0;
             $created = 0;
 
-            DB::transaction(function () use ($evaluacionId, $calificaciones, $userId, $seccionId, &$updated, &$created) {
+            DB::transaction(function () use ($evaluacionId, $calificaciones, $userId, $seccionId, $seccion, &$updated, &$created) {
+                CicloLectivo::exigirCiclosEditables($seccion->id_ciclo_lectivo);
                 foreach ($calificaciones as $calif) {
                     $detalleId = (int) $calif['detalle_inscripcion_id'];
                     $nota = (float) $calif['nota'];

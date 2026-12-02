@@ -44,7 +44,7 @@ $anteriorCompleta = false;
 }
 
 $estadoColumnas[$evaluacionId] = [
-'editable' => $esEditable,
+'editable' => !$cerrado && $esEditable,
 'completa' => $completa,
 'tieneNotas' => $tieneNotas,
 ];
@@ -75,7 +75,9 @@ $estadoColumnas[$evaluacionId] = [
                 </div>
 
                 <div class="d-flex gap-2 align-items-start flex-wrap">
-                    <!-- NUEVO: Solicitud de cambio de nota bloqueada (abre en pestaña nueva) -->
+                    @if ($cerrado)
+                    <span class="badge text-bg-secondary">Ciclo cerrado · Solo lectura</span>
+                    @else
                     <a href="{{ route('docente.notas.solicitud', $seccionId) }}" target="_blank"
                         class="btn btn-outline-dark rounded-3 px-4">
                         <i class="fa-solid fa-file-signature me-2"></i>SOLICITUD DE CAMBIO DE NOTA
@@ -89,6 +91,7 @@ $estadoColumnas[$evaluacionId] = [
                     <button type="button" id="btnCancelar" class="btn btn-outline-secondary rounded-3 px-4 d-none">
                         <i class="fa-solid fa-xmark me-2"></i>Cancelar
                     </button>
+                    @endif
                 </div>
             </div>
 
@@ -117,7 +120,7 @@ $estadoColumnas[$evaluacionId] = [
                         </h5>
                         <small class="text-muted">
                             <i class="fa-solid fa-circle-info me-1"></i>
-                            Sistema de evaluación: Lab (40%) + Parcial (60%) por período
+                            El promedio usa los porcentajes de las actividades, las categorías y los períodos de esta sección.
                         </small>
                     </div>
                     <div class="d-flex align-items-center gap-3">
@@ -171,7 +174,7 @@ $estadoColumnas[$evaluacionId] = [
                         </thead>
                         <tbody id="tablaEstudiantes">
                             @forelse($estudiantes as $estudiante)
-                            <tr data-codigo="{{ $estudiante->codigo }}" data-detalle-id="{{ $estudiante->detalle_inscripcion_id }}" class="fila-estudiante">
+                            <tr @if ($cerrado && $estudiante->nota_oficial !== null) data-nota-oficial="{{ $estudiante->nota_oficial }}" data-estado-materia="{{ $estudiante->estado_materia }}" @endif data-minima="{{ $estudiante->nota_minima }}" data-codigo="{{ $estudiante->codigo }}" data-detalle-id="{{ $estudiante->detalle_inscripcion_id }}" class="fila-estudiante">
                                 <td class="ps-4 sticky-col" style="left: 0; z-index: 5;">
                                     <div class="d-flex align-items-center">
                                         <div class="d-inline-flex align-items-center justify-content-center rounded-circle me-3 flex-shrink-0 avatar-notas">
@@ -204,6 +207,9 @@ $estadoColumnas[$evaluacionId] = [
                                             step="0.1" min="0" max="10" placeholder="0.0"
                                             data-evaluacion-id="{{ $evaluacion->evaluacion_id }}"
                                             data-detalle-inscripcion-id="{{ $estudiante->detalle_inscripcion_id }}"
+                                            data-actividad="{{ $evaluacion->porcentaje_actividad }}"
+                                            data-categoria="{{ $categoria->porcentaje_categoria }}"
+                                            data-periodo="{{ $periodoData['periodo']->porcentaje_periodo }}"
                                             data-editable="{{ $esInputEditable ? 'true' : 'false' }}"
                                             @if(!is_null($notaPrevia)) data-nota-previa="true" @endif
                                             value="{{ $notaPrevia ?? '' }}"
@@ -590,29 +596,37 @@ $estadoColumnas[$evaluacionId] = [
             });
 
             const tieneNotas = valores.some(v => v !== null);
-            if (!tieneNotas) {
+            const definitiva = fila.dataset.notaOficial;
+            if (!tieneNotas && definitiva === undefined) {
                 promedioRawDisplay.textContent = '—';
                 promedioDisplay.textContent = '—';
                 promedioDisplay.className = 'fw-bold fs-5 promedio-display';
                 return null;
             }
 
-            const [lab1, par1, lab2, par2, lab3, par3] = valores.map(v => v === null ? 0 : v);
-            const periodo1 = (lab1 * 0.4 + par1 * 0.6) * 0.3;
-            const periodo2 = (lab2 * 0.4 + par2 * 0.6) * 0.3;
-            const periodo3 = (lab3 * 0.4 + par3 * 0.6) * 0.4;
-            const promedioFinal = periodo1 + periodo2 + periodo3;
-
+            // Notas y porcentajes tienen dos decimales en PostgreSQL.
+            const centesimas = valor => Math.round(Number(valor) * 100);
+            const total = Array.from(inputs).reduce((suma, input, i) => {
+                const pesos = input.dataset;
+                return suma + centesimas(valores[i] ?? 0) * centesimas(pesos.actividad)
+                    * centesimas(pesos.categoria) * centesimas(pesos.periodo);
+            }, 0);
+            const promedioFinal = total / 1e14;
+            const promedioRedondeado = definitiva === undefined ? Math.floor(total / 1e13) / 10 : Number(definitiva);
             promedioRawDisplay.textContent = promedioFinal.toFixed(3);
-            const promedioRedondeado = redondearEspecial(promedioFinal, 1);
             promedioDisplay.textContent = promedioRedondeado.toFixed(1);
 
-            if (promedioRedondeado >= 6) {
+            if (filaAprobada(fila, promedioRedondeado)) {
                 promedioDisplay.className = 'fw-bold fs-5 promedio-display nota-aprobada';
             } else {
                 promedioDisplay.className = 'fw-bold fs-5 promedio-display nota-reprobada';
             }
             return promedioRedondeado;
+        }
+
+        function filaAprobada(fila, promedio) {
+            const estado = fila.dataset.estadoMateria;
+            return estado ? estado === 'APROBADA' : promedio >= Number(fila.dataset.minima);
         }
 
         function actualizarEstadisticas() {
@@ -629,7 +643,7 @@ $estadoColumnas[$evaluacionId] = [
                     const promedio = parseFloat(promedioText);
                     totalCalificados++;
                     sumaPromedios += promedio;
-                    if (promedio >= 6) {
+                    if (filaAprobada(fila, promedio)) {
                         aprobados++;
                     } else {
                         reprobados++;
@@ -648,9 +662,7 @@ $estadoColumnas[$evaluacionId] = [
                 if (totalCalificados > 0) {
                     const promedioGen = redondearEspecial(sumaPromedios / totalCalificados, 1);
                     promedioGeneralEl.textContent = promedioGen.toFixed(1);
-                    promedioGeneralEl.className = promedioGen >= 6 ?
-                        'fw-bold fs-3 nota-aprobada' :
-                        'fw-bold fs-3 text-danger';
+                    promedioGeneralEl.className = 'fw-bold fs-3';
                 } else {
                     promedioGeneralEl.textContent = '—';
                     promedioGeneralEl.className = 'fw-bold fs-3 text-danger';

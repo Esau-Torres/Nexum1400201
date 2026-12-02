@@ -5,6 +5,7 @@ namespace App\Services\CicloLectivo;
 use App\Models\Academico\CicloLectivo;
 use App\Enums\EstadoCiclo;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class CicloLectivoService
 {
@@ -22,7 +23,17 @@ class CicloLectivoService
 
         foreach ($ciclosVencidos as $ciclo) {
             try {
-                $ciclo->cerrar();
+                $cerrado = DB::transaction(function () use ($ciclo) {
+                    $vigente = CicloLectivo::lockForUpdate()->find($ciclo->getKey());
+                    if (!$vigente || $vigente->estado !== EstadoCiclo::ACTIVO || !$vigente->fecha_fin->lt(today())) {
+                        return false;
+                    }
+                    $vigente->cerrar();
+                    return true;
+                });
+                if (!$cerrado) {
+                    continue;
+                }
                 $cerrados++;
                 Log::info("[CicloLectivoService] Ciclo cerrado automáticamente: {$ciclo->nombre_completo}");
             } catch (\Exception $e) {

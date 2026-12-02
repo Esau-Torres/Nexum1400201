@@ -2,6 +2,7 @@
 
 namespace App\Actions\CoordinadorFacultad;
 
+use App\Models\Academico\CicloLectivo;
 use App\Models\CoordinadorFacultad\Grupo;
 use App\Models\CoordinadorFacultad\GrupoHorario;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,7 @@ class UpdateGrupoAction
     public function execute(Grupo $grupo, array $data): Grupo
     {
         return DB::transaction(function () use ($grupo, $data) {
+            CicloLectivo::exigirCiclosEditables($grupo->id_ciclo_lectivo, $data['id_ciclo_lectivo']);
             // Si tiene secciones asignadas, no permitir cambiar ciclo
             if ($grupo->secciones()->exists() && (int) $data['id_ciclo_lectivo'] !== $grupo->id_ciclo_lectivo) {
                 throw new RuntimeException(

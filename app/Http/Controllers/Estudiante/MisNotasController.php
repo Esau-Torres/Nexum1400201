@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Estudiante;
 
 use App\Http\Controllers\Controller;
+use App\Enums\EstadoCiclo;
+use App\Models\Academico\ConfiguracionAcademica;
 use App\Models\Academico\CategoriaEvaluacion;
 use App\Models\Academico\CicloLectivo;
 use App\Models\Academico\PeriodoEvaluacion;
@@ -71,7 +73,7 @@ class MisNotasController extends Controller
 
         // 4. Períodos del ciclo
         $periodos = PeriodoEvaluacion::where('id_ciclo_lectivo', $ciclo->ciclo_lectivo_id)
-            ->where('estado', 'ACTIVO')
+            ->when($ciclo->estado !== EstadoCiclo::CERRADO, fn ($q) => $q->where('estado', 'ACTIVO'))
             ->orderBy('numero_periodo')
             ->get();
 
@@ -88,7 +90,8 @@ class MisNotasController extends Controller
             ->groupBy('id_seccion');
 
         // 6. Armar estructura por sección
-        $secciones = $detalles->map(function ($detalle) use ($categorias, $periodos) {
+        $minima = (float) ConfiguracionAcademica::paraCarrera($alumno->id_carrera)->nota_minima_aprobatoria;
+        $secciones = $detalles->map(function ($detalle) use ($categorias, $periodos, $minima) {
             $seccion = $detalle->seccion;
 
             // Notas indexadas por id_evaluacion
@@ -176,7 +179,7 @@ class MisNotasController extends Controller
                     $aporteCategoria = $notaCategoria * $porcentajeCategoria / 100;
 
                     $notaPeriodo += $aporteCategoria;
-                    $porcentajeCatCubierto += $porcentajeCategoria;
+                    $porcentajeCatCubierto += $porcentajeCategoria * $porcentajeEvalCubierto / 100;
 
                     $catsData[] = [
                         'tipo_categoria'        => $cat->tipo_categoria,
@@ -191,7 +194,7 @@ class MisNotasController extends Controller
                 $aportePeriodo = $notaPeriodo * $porcentajePeriodo / 100;
 
                 $notaFinal += $aportePeriodo;
-                $porcentajeCubierto += $porcentajePeriodo;
+                $porcentajeCubierto += $porcentajePeriodo * $porcentajeCatCubierto / 100;
 
                 $detallePeriodos[] = [
                     'periodo'               => $periodo,
@@ -206,18 +209,28 @@ class MisNotasController extends Controller
             // ─────────────────────────────────────────────
             // REDONDEO TRUNCADO (como redondearEspecial en JS)
             // ─────────────────────────────────────────────
-            $notaFinalRedondeada = floor($notaFinal * 10) / 10;
+            $notaFinalRedondeada = floor(round($notaFinal * 10, 10)) / 10;
 
             // Estado
             $estadoBadge = match (true) {
                 $porcentajeCubierto <= 0  => ['badge-sin-calificar', 'Sin calificar'],
-                $notaFinalRedondeada >= 8.0 => ['badge-aprobado', 'Excelente'],
-                $notaFinalRedondeada >= 6.0 => ['badge-aprobado', 'Aprobada'],
+                $notaFinalRedondeada >= max(8.0, $minima) => ['badge-aprobado', 'Excelente'],
+                $notaFinalRedondeada >= $minima => ['badge-aprobado', 'Aprobada'],
                 $notaFinalRedondeada >= 4.0 => ['badge-reprobado', 'En riesgo'],
                 default                     => ['badge-reprobado', 'Reprobada'],
             };
 
+            $definitiva = $detalle->promedio_final !== null && in_array($detalle->estado_materia, ['APROBADA', 'REPROBADA'], true);
+            if ($definitiva) {
+                $notaFinalRedondeada = (float) $detalle->promedio_final;
+                $estadoBadge = $detalle->estado_materia === 'APROBADA'
+                    ? ['badge-aprobado', 'Aprobada']
+                    : ['badge-reprobado', 'Reprobada'];
+            }
+
             return [
+                'definitiva' => $definitiva,
+                'aprobada' => $definitiva ? $detalle->estado_materia === 'APROBADA' : $notaFinalRedondeada >= $minima,
                 'detalle_inscripcion_id' => $detalle->detalle_inscripcion_id,
                 'seccion'                => $seccion,
                 'materia'                => $seccion?->materia,
@@ -238,6 +251,7 @@ class MisNotasController extends Controller
         return view('student.notas_student', [
             'ciclo'     => $ciclo,
             'secciones' => $secciones,
+            'minima' => $minima,
             'periodos'  => $periodos,
             'mensaje'   => null,
         ]);

@@ -482,10 +482,11 @@
                     <p>Al confirmar, se ejecutarán los siguientes procesos:</p>
 
                     <ul>
-                        <li>Calculará el promedio final de cada materia inscrita.</li>
+                        <li>Calculará el promedio ponderado de cada materia en curso. Las evaluaciones sin calificación contarán como cero.</li>
                         <li>Determinará si cada materia es <strong>APROBADA</strong> o <strong>REPROBADA</strong>.</li>
                         <li>Actualizará el récord académico de cada alumno.</li>
-                        <li>Marcará las inscripciones como <strong>COMPLETADA</strong>.</li>
+                        <li>Marcará las inscripciones activas como <strong>COMPLETADA</strong>.</li>
+                        <li>Cerrará las secciones activas y desactivará todos los grupos de bloques horarios de este ciclo.</li>
                         <li>Pondrá el ciclo en estado <strong>CERRADO</strong>.</li>
                     </ul>
                 </div>
@@ -493,13 +494,13 @@
                 <div class="ra-close-note">
                     <i class="bi bi-info-circle-fill"></i>
                     <p>
-                        Los alumnos que hayan reprobado una materia 3 veces requerirán
+                        Los alumnos que hayan reprobado una materia hasta alcanzar el límite de su carrera requerirán
                         <strong>cambio de carrera</strong> gestionado por Administración Académica.
                     </p>
                 </div>
 
                 <label class="ra-confirm-check" for="confirmCierre">
-                    <input class="form-check-input" type="checkbox" id="confirmCierre">
+                    <input class="form-check-input" type="checkbox" id="confirmCierre" name="confirmar_cierre" value="1" required>
                     <span>
                         Confirmo que he revisado la información y entiendo que esta acción
                         <strong>no se puede deshacer</strong>.
