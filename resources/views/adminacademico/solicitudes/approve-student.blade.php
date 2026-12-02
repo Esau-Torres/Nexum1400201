@@ -12,7 +12,7 @@
                 <i class="bi bi-inbox-fill fs-4 text-danger"></i>
             </div>
             <div class="px-3">
-                <h1 class="h4 fw-bold mb-0">Solicitudes de Inscripción</h1>
+                <h1 class="h4 fw-bold mb-0">SOLICITUDES DE INSCRIPCIÓN</h1>
                 <p class="text-muted mb-0 small">
                     Estudiantes registrados en línea pendientes de revisión
                 </p>

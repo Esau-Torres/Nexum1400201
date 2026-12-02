@@ -14,7 +14,7 @@
                 <i class="bi bi-graph-up-arrow fs-4 text-danger"></i>
             </div>
             <div class="px-3">
-                <h1 class="h4 fw-bold mb-0">Dashboard de Proyección</h1>
+                <h1 class="h4 fw-bold mb-0">DASHBOARD DE PROYECCIÓN</h1>
                 <p class="text-muted mb-0 small">
                     Secciones que deberías abrir en el próximo ciclo lectivo
                 </p>

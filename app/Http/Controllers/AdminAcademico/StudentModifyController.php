@@ -68,16 +68,8 @@ class StudentModifyController extends Controller
     {
         $alumnos = Alumnos::query()
             ->with(['usuario.tipodocumentoidentidad', 'usuario.regionalactivo', 'carrera.facultad', 'documentos', 'beneficios' => fn ($q) => $q->where('estado', 'ACTIVO'),'beneficios.cicloLectivo'])
-            ->when($request->input('search'), function ($q, $search) {
-                $q->where(function ($w) use ($search) {
-                    $w->whereHas('usuario', fn ($u) => $u->where('name', 'ILIKE', "%{$search}%")
-                                                          ->orWhere('email', 'ILIKE', "%{$search}%"))
-                      ->orWhere('codigo_estudiante', 'ILIKE', "%{$search}%");
-                });
-            })
             ->orderByDesc('alumno_id')
-            ->paginate(12)
-            ->withQueryString();
+            ->get();
 
         $regionalactivo = RegionalActivo::orderBy('sede')->get();
         $documentosidentidad = TipoDocumentoIdentidad::orderBy('nombre')->get();

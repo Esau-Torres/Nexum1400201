@@ -252,7 +252,7 @@
                                         ${{ number_format($resumenFinanciero['saldo'], 2) }}
                                     </strong>
                                     <span class="cc-finance-icon cc-finance-icon--neutral"><i class="bi bi-scale" aria-hidden="true"></i></span>
-                                    @if ($resumenFinanciero['total_pagado'] > $resumenFinanciero['total_deuda'])
+                                    @if ($resumenFinanciero && $resumenFinanciero['total_pagado'] > $resumenFinanciero['total_deuda'])
                                         <span class="cc-credit-note">
                                             A favor: ${{ number_format($resumenFinanciero['total_pagado'] - $resumenFinanciero['total_deuda'], 2) }}
                                         </span>
@@ -416,8 +416,8 @@
 
                         @php
                             $bloqueadoPorMaterias = ($materiasEnCurso ?? collect())->isNotEmpty();
-                            $bloqueadoPorSolvencia = !$esGraduado && !$resumenFinanciero['solvente'];
-                            $bloqueadoPorArancel = !$esGraduado && !$resumenFinanciero['arancel_pagado'];
+                            $bloqueadoPorSolvencia = !$esGraduado && $resumenFinanciero !== null && !$resumenFinanciero['solvente'];
+                            $bloqueadoPorArancel   = !$esGraduado && $resumenFinanciero !== null && !$resumenFinanciero['arancel_pagado'];
                             $puedeProcesar = !$bloqueadoPorMaterias && !$bloqueadoPorSolvencia && !$bloqueadoPorArancel;
                         @endphp
 
@@ -451,8 +451,17 @@
 <script>
     document.getElementById('motivo')?.addEventListener('change', function () {
         const wrapper = document.getElementById('wrapper-materia');
-        if (!wrapper) return;
-        wrapper.style.display = this.value === 'FORZOSO_REPROBACION' ? '' : 'none';
+        if (wrapper) {
+            wrapper.style.display = this.value === 'FORZOSO_REPROBACION' ? '' : 'none';
+        }
+
+        const alumnoId = document.querySelector('input[name="alumno_id"]')?.value;
+        if (alumnoId) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('alumno_id', alumnoId);
+            url.searchParams.set('motivo', this.value);
+            window.location.href = url.toString();
+        }
     });
 </script>
 @endpush

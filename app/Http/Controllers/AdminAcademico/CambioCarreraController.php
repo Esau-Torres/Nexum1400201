@@ -66,12 +66,14 @@ class CambioCarreraController extends Controller
         $alumnos = Alumnos::with('usuario', 'carrera')
             ->whereIn('estado_carrera', ['ACTIVO', 'GRADUADO'])
             ->when($request->filled('q'), function ($q) use ($request) {
-                $q->whereHas('usuario', function ($sub) use ($request) {
-                    $sub->where('name', 'ilike', "%{$request->q}%")
+                $q->where(function ($sub) use ($request) {
+                    $sub->whereHas('usuario', function ($u) use ($request) {
+                        $u->where('name', 'ilike', "%{$request->q}%")
                         ->orWhere('documento_identidad', 'ilike', "%{$request->q}%");
-                })->orWhere('codigo_estudiante', 'ilike', "%{$request->q}%");
+                    })->orWhere('codigo_estudiante', 'ilike', "%{$request->q}%");
+                });
             })
-            ->limit(50)
+            ->orderBy('codigo_estudiante')
             ->get();
 
         $cicloVigente = CicloLectivo::whereIn('estado', [

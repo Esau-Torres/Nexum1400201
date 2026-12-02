@@ -18,33 +18,10 @@ class CicloLectivoController extends Controller
 {
     public function index(Request $request)
     {
-        $query = CicloLectivo::query();
-
-        // --- Búsqueda ---
-        if ($request->filled('search')) {
-            $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('nombre_ciclo', 'ILIKE', "%{$search}%")
-                  ->orWhere('anio', 'ILIKE', "%{$search}%");
-            });
-        }
-
-        // --- Filtros ---
-        if ($request->filled('estado')) {
-            $query->where('estado', $request->input('estado'));
-        }
-        if ($request->filled('numero_ciclo')) {
-            $query->where('numero_ciclo', $request->input('numero_ciclo'));
-        }
-        if ($request->filled('anio')) {
-            $query->where('anio', $request->input('anio'));
-        }
-
-        $ciclos = $query
+        $ciclos = CicloLectivo::query()
             ->orderBy('anio', 'desc')
             ->orderBy('numero_ciclo', 'desc')
-            ->paginate(9)
-            ->withQueryString();
+            ->get();
 
         $estados = EstadoCiclo::cases();
         $tiposCiclo = TipoCiclo::cases();

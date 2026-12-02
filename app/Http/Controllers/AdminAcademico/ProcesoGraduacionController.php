@@ -23,18 +23,12 @@ class ProcesoGraduacionController extends Controller
 {
     public function index(Request $request)
     {
-
-        $filtros = fn ($q) => $q
-            ->when($request->filled('estado'), fn ($q2) => $q2->where('estado_proceso', $request->estado))
-            ->when($request->filled('modalidad'), fn ($q2) => $q2->where('modalidad', $request->modalidad));
-
         $procesosActivos = ProcesoGraduacion::with([
                 'alumno.usuario',
                 'alumno.carrera.facultad',
                 'grupo.docenteAsesor.usuario',
             ])
             ->where('es_activo', true)
-            ->tap($filtros)
             ->orderByRaw("CASE estado_proceso
                 WHEN 'INSCRITO' THEN 1
                 WHEN 'EN_DESARROLLO' THEN 2
@@ -43,7 +37,7 @@ class ProcesoGraduacionController extends Controller
                 WHEN 'GRADUADO' THEN 5
                 WHEN 'REPROBADO' THEN 6
                 ELSE 7 END")
-            ->paginate(10);
+            ->get();
 
         $procesosHistoricos = ProcesoGraduacion::with([
             'alumno.usuario',
@@ -51,9 +45,8 @@ class ProcesoGraduacionController extends Controller
             'grupo.docenteAsesor.usuario',
         ])
             ->where('es_activo', false)
-            ->tap($filtros)
             ->orderByDesc('updated_at')
-            ->paginate(10, ['*'], 'page_historicos');
+            ->get();
 
         // ── Egresados sin proceso activo ──
         $egresadosSinProceso = Alumnos::with(['usuario', 'carrera'])

@@ -9,9 +9,6 @@ use Illuminate\Support\Facades\DB;
 
 class UvMinimasHorasSocialesRule implements ValidationRule
 {
-    /**
-     * Mínimos de UV ganadas por nivel académico (según código en `niveles_academicos`).
-     */
     private const UV_MINIMAS = [
         'LICENCIATURA' => 64,
         'PROFESORADO'  => 32,

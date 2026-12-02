@@ -31,7 +31,7 @@
                         Gestión académica
                     </div>
 
-                    <h1>CORRECÓN DE NOTAS</h1>
+                    <h1>CORRECIÓN DE NOTAS</h1>
                     <p class="cn-hero-description">
                         Administra y revisa las calificaciones registradas en las secciones académicas.
                     </p>

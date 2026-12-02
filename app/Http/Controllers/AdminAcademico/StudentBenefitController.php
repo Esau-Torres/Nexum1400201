@@ -29,8 +29,7 @@ class StudentBenefitController extends Controller
             ->where('estado', EstadoBeneficio::ACTIVO)
             ->with(['alumno.usuario', 'alumno.carrera.facultad', 'cicloLectivo'])
             ->orderByDesc('beneficio_id')
-            ->paginate(12)
-            ->withQueryString();
+            ->get();
 
         // 2. Evaluación de cada beneficio
         $evaluaciones = $beneficios->mapWithKeys(function ($b) use ($evaluator) {

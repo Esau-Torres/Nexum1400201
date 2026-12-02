@@ -165,11 +165,6 @@
             </div>
         @endforelse
     </div>
-
-    {{-- Paginación --}}
-    <div class="mt-4 d-flex justify-content-end">
-        {{ $alumnos->links() }}
-    </div>
 </div>
 
 {{-- ============================================================

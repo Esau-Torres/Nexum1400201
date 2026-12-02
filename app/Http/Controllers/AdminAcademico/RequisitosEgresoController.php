@@ -18,7 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
-
+use Illuminate\Support\Facades\Cache;
 
 class RequisitosEgresoController extends Controller
 {
@@ -29,20 +29,63 @@ class RequisitosEgresoController extends Controller
             ->orderBy('codigo_estudiante')
             ->get();
 
-        $data = $alumnos->map(function ($alumno) use ($validarAction) {
-            $req = RequisitosEgreso::paraAlumno($alumno->alumno_id);
+        if ($alumnos->isEmpty()) {
+            return view('adminacademico.requsitos_egreso', ['registros' => collect()]);
+        }
+
+        $alumnoIds = $alumnos->pluck('alumno_id');
+
+        // ─────────────────────────────────────────────────────────
+        // 1. NIVEL ACADÉMICO POR CARRERA (cacheado 24h, no cambia)
+        // ─────────────────────────────────────────────────────────
+        $nivelesPorCarrera = Cache::remember('niveles_por_carrera', 86400, function () {
+            return DB::table('carreras as c')
+                ->join('niveles_academicos as na', 'c.id_nivel_academico', '=', 'na.nivel_academico_id')
+                ->pluck('na.codigo', 'c.carrera_id')
+                ->toArray();
+        });
+
+        // ─────────────────────────────────────────────────────────
+        // 2. UV GANADAS POR ALUMNO (1 sola query para todos)
+        // ─────────────────────────────────────────────────────────
+        $uvGanadasPorAlumno = DB::table('detalle_inscripcion as di')
+            ->join('inscripciones as i', 'di.id_inscripcion', '=', 'i.inscripcion_id')
+            ->join('seccion as s', 'di.id_seccion', '=', 's.seccion_id')
+            ->join('materias as m', 's.id_materia', '=', 'm.materia_id')
+            ->whereIn('i.id_alumno', $alumnoIds)
+            ->where('di.estado_materia', 'APROBADA')
+            ->groupBy('i.id_alumno')
+            ->selectRaw('i.id_alumno, SUM(m.unidades_valorativas) as uv')
+            ->pluck('uv', 'id_alumno');
+
+        // ─────────────────────────────────────────────────────────
+        // 3. ARANCEL SS PAGADO POR ALUMNO (1 sola query para todos)
+        // ─────────────────────────────────────────────────────────
+        $arancelSSPorAlumno = DB::table('pago as p')
+            ->join('detalle_pago as dp', 'p.pago_id', '=', 'dp.id_pago')
+            ->join('concepto_pago as cp', 'dp.id_concepto', '=', 'cp.concepto_pago_id')
+            ->whereIn('p.id_alumno', $alumnoIds)
+            ->where('cp.codigo_concepto', 'TRA-014')
+            ->distinct()
+            ->pluck('p.id_alumno')
+            ->flip();
+
+        // ─────────────────────────────────────────────────────────
+        // 4. MAP con datos precalculados
+        // ─────────────────────────────────────────────────────────
+        $data = $alumnos->map(function ($alumno) use (
+            $validarAction,
+            $nivelesPorCarrera,
+            $uvGanadasPorAlumno,
+            $arancelSSPorAlumno
+        ) {
+            $req        = RequisitosEgreso::paraAlumno($alumno->alumno_id);
             $validacion = $validarAction->execute($alumno);
 
-            // UV ganadas y nivel académico
-            $uvGanadas = (int) DB::table('detalle_inscripcion as di')
-                ->join('inscripciones as i', 'di.id_inscripcion', '=', 'i.inscripcion_id')
-                ->join('seccion as s', 'di.id_seccion', '=', 's.seccion_id')
-                ->join('materias as m', 's.id_materia', '=', 'm.materia_id')
-                ->where('i.id_alumno', $alumno->alumno_id)
-                ->where('di.estado_materia', 'APROBADA')
-                ->sum('m.unidades_valorativas');
+            $nivelCodigo = $nivelesPorCarrera[$alumno->id_carrera] ?? null;
+            $uvGanadas   = (int) ($uvGanadasPorAlumno[$alumno->alumno_id] ?? 0);
 
-            $nivelCodigo = $alumno->carrera?->nivel?->codigo;
+            // UV mínimas hardcodeadas por nivel (sin query extra)
             $uvMinimas = match ($nivelCodigo) {
                 'LICENCIATURA' => 64,
                 'PROFESORADO'  => 32,
@@ -51,23 +94,22 @@ class RequisitosEgresoController extends Controller
                 default        => 64,
             };
 
-            $tienearancelSS = DB::table('pago as p')
-                ->join('detalle_pago as dp', 'p.pago_id', '=', 'dp.id_pago')
-                ->join('concepto_pago as cp', 'dp.id_concepto', '=', 'cp.concepto_pago_id')
-                ->where('p.id_alumno', $alumno->alumno_id)
-                ->where('cp.codigo_concepto', 'TRA-014')
-                ->exists();
+            $uvMinimasHorasSociales = $uvMinimas;
+            $uvMinimasPasantia      = $uvMinimas;
+
+            $tieneArancelSS = isset($arancelSSPorAlumno[$alumno->alumno_id]);
 
             return [
-                'alumno'      => $alumno,
-                'req'         => $req,
-                'validacion'  => $validacion,
-                'uv_ganadas'  => $uvGanadas,
-                'nivel'       => $nivelCodigo,
-                'uv_minimas'  => $uvMinimas,
-                'puede_hs'    => $uvGanadas >= $uvMinimas,
-                'puede_pas'   => $uvGanadas >= $uvMinimas,
-                'tiene_arancel_ss' => $tienearancelSS,
+                'alumno'           => $alumno,
+                'req'              => $req,
+                'validacion'       => $validacion,
+                'uv_ganadas'       => $uvGanadas,
+                'nivel'            => $nivelCodigo,
+                'uv_minimas_hs'    => $uvMinimasHorasSociales,
+                'uv_minimas_pas'   => $uvMinimasPasantia,
+                'puede_hs'         => $uvGanadas >= $uvMinimasHorasSociales,
+                'puede_pas'        => $uvGanadas >= $uvMinimasPasantia,
+                'tiene_arancel_ss' => $tieneArancelSS,
             ];
         });
 
@@ -96,7 +138,6 @@ class RequisitosEgresoController extends Controller
     public function gestionarHorasSociales(HorasSocialesRequest $request, int $alumnoId, GestionarHorasSocialesAction $action) {
         $alumno = Alumnos::findOrFail($alumnoId);
 
-        // Validar UV mínimas
         $validator = Validator::make(
             ['uv' => true],
             ['uv' => [new UvMinimasHorasSocialesRule($alumno)]]
@@ -127,7 +168,6 @@ class RequisitosEgresoController extends Controller
     public function gestionarPasantia(PasantiaRequest $request, int $alumnoId, GestionarPasantiaAction $action) {
         $alumno = Alumnos::findOrFail($alumnoId);
 
-        // Solo validar UV si se requiere pasantía
         if ($request->boolean('requiere_pasantia')) {
             $validator = Validator::make(
                 ['uv' => true],
@@ -158,9 +198,6 @@ class RequisitosEgresoController extends Controller
         }
     }
 
-    /**
-     * Descarga segura de documentos (solo ADMIN_ACADEMICO).
-     */
     public function descargarDocumento(int $alumnoId, string $tipo)
     {
         $req = RequisitosEgreso::where('id_alumno', $alumnoId)->firstOrFail();
