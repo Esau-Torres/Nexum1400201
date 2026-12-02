@@ -2,6 +2,7 @@
 
 namespace App\Actions\Student;
 
+use App\Models\Academico\CicloLectivo;
 use App\Mail\DarDeBajaMail;
 use App\Models\Estudiante\Alumnos;
 use App\Models\Estudiante\DetalleInscripcion;
@@ -34,6 +35,7 @@ class RetirarMateriaAction
 
         // 2. Persistir el retiro
         $detalle = DB::transaction(function () use ($detalle, $alumno, $usuario, $motivo) {
+            CicloLectivo::exigirCiclosEditables($detalle->inscripcion->id_ciclo_lectivo);
             $detalle->estado_materia = 'RETIRADA';
             $detalle->fecha_retiro   = now();
             $detalle->promedio_final = null;

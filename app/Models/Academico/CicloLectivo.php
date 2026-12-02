@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Enums\EstadoCiclo;
 use App\Enums\TipoCiclo;
-use Carbon\Carbon;
+use App\Services\CicloLectivo\CierreAcademicoService;
 use Illuminate\Database\Eloquent\Casts\Attribute; 
 
 use App\Models\Academico\BeneficioEstudiante;
@@ -93,10 +93,19 @@ final class CicloLectivo extends Model
         if (!$this->puedeCambiarEstadoA(EstadoCiclo::CERRADO)) {
             throw new \Exception('No se puede cerrar un ciclo cuya fecha de finalización no ha pasado.');
         }
-        $this->estado = EstadoCiclo::CERRADO;
-        $this->save();
+        app(CierreAcademicoService::class)->cerrar($this->getKey());
+        $this->refresh();
+    }
 
-        // Aquí podrías disparar eventos como CierreDeCicloEvent::dispatch($this);
+    /** Las operaciones académicas toman este bloqueo dentro de su propia transacción. */
+    public static function exigirCiclosEditables(int ...$ids): void
+    {
+        $ciclos = self::whereKey(array_unique($ids))->orderBy('ciclo_lectivo_id')->sharedLock()->get();
+        foreach ($ciclos as $ciclo) {
+            if ($ciclo->estado === EstadoCiclo::CERRADO) {
+                throw new \RuntimeException("El ciclo {$ciclo->nombre_ciclo} ya está cerrado.");
+            }
+        }
     }
 
     // Accessor para el nombre completo, si no lo tienes ya.

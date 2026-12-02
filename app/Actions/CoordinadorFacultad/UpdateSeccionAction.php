@@ -2,6 +2,7 @@
 
 namespace App\Actions\CoordinadorFacultad;
 
+use App\Models\Academico\CicloLectivo;
 use App\Models\CoordinadorFacultad\Seccion;
 use App\Models\CoordinadorFacultad\SeccionHorario;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,7 @@ class UpdateSeccionAction
     public function execute(Seccion $seccion, array $data): Seccion
     {
         return DB::transaction(function () use ($seccion, $data) {
+            CicloLectivo::exigirCiclosEditables($seccion->id_ciclo_lectivo, $data['id_ciclo_lectivo']);
             if ($seccion->detallesInscripcion()->exists()) {
                 if ((int) $data['id_materia'] !== (int) $seccion->id_materia) {
                     throw new RuntimeException('No se puede cambiar la materia: la sección tiene alumnos inscritos.');

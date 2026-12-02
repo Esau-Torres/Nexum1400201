@@ -45,14 +45,11 @@ class CorregirCalificacionAction
             throw new RuntimeException('La sección no existe.');
         }
 
-        $ciclo = CicloLectivo::find($seccion->id_ciclo_lectivo);
-
-        if (!$ciclo || $ciclo->estado !== EstadoCiclo::ACTIVO) {
-            throw new RuntimeException('Solo se pueden corregir notas de secciones con ciclo ACTIVO.');
-        }
-
-        // 4. Ejecutar en transacción
-        return DB::transaction(function () use ($calificacion, $nuevaNota, $usuario, $motivo) {
+        return DB::transaction(function () use ($calificacion, $nuevaNota, $usuario, $motivo, $seccion) {
+            $ciclo = CicloLectivo::sharedLock()->find($seccion->id_ciclo_lectivo);
+            if (!$ciclo || $ciclo->estado !== EstadoCiclo::ACTIVO) {
+                throw new RuntimeException('Solo se pueden corregir notas de secciones con ciclo ACTIVO.');
+            }
             $notaAnterior = (float) $calificacion->nota;
 
             $calificacion->update([

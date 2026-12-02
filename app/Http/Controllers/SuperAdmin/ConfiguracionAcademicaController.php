@@ -8,6 +8,7 @@ use App\Models\Academico\ConfiguracionAcademica;
 use App\Models\Estudiante\Carreras;
 use App\Models\Academico\CicloLectivo;
 use App\Jobs\CerrarCicloLectivoJob;
+use App\Services\CicloLectivo\CierreAcademicoService;
 use App\Enums\EstadoCiclo;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -65,7 +66,7 @@ class ConfiguracionAcademicaController extends Controller
             ->with('success', "Configuración actualizada para {$carrera->nombre}.");
     }
 
-    public function cerrar(Request $request, int $id)
+    public function cerrar(Request $request, int $id, CierreAcademicoService $cierre)
     {
         $ciclo = CicloLectivo::findOrFail($id);
 
@@ -75,11 +76,19 @@ class ConfiguracionAcademicaController extends Controller
                 ->with('error', 'El ciclo ya está cerrado.');
         }
 
-        CerrarCicloLectivoJob::dispatch($ciclo->ciclo_lectivo_id);
+        $request->validate(['confirmar_cierre' => 'accepted'], [
+            'confirmar_cierre.accepted' => 'Confirma el cierre del ciclo antes de continuar.',
+        ]);
+        try {
+            $cierre->cerrar($id, simular: true);
+            CerrarCicloLectivoJob::dispatch($id);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()
             ->route('superadmin.manage-ruler')
-            ->with('success', "El cierre del ciclo {$ciclo->nombre_ciclo} se está procesando. Te notificaremos al finalizar.");
+            ->with('success', "Se solicitó el cierre de {$ciclo->nombre_ciclo}. Actualiza esta vista para comprobar su estado.");
     }
     public function store(Request $request, ActualizarConfiguracionAcademicaAction $action)
     {

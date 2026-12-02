@@ -2,28 +2,25 @@
 
 namespace App\Jobs;
 
-use App\Enums\EstadoCiclo;
-use App\Models\Academico\CicloLectivo;
-use App\Services\SuperAdmin\CalculadoraEstadoMateriaService;
+use App\Services\CicloLectivo\CierreAcademicoService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 
 class CerrarCicloLectivoJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $timeout = 3600; // 1 hora
+    public int $timeout = 3600;
 
     public function __construct(public int $cicloLectivoId) {}
 
-    public function handle(): void
+    public function handle(CierreAcademicoService $cierre): void
     {
-        Artisan::call('ciclo:cerrar', [
-            'ciclo_lectivo_id' => $this->cicloLectivoId,
-        ]);
+        $resultado = $cierre->cerrar($this->cicloLectivoId);
+        Log::info('Cierre académico procesado.', ['ciclo' => $this->cicloLectivoId] + $resultado);
     }
 }

@@ -3,6 +3,8 @@
 namespace App\Actions\Student;
 
 use App\Enums\EstadoInscripcion;
+use App\Enums\EstadoCiclo;
+use App\Models\Academico\CicloLectivo;
 use App\Models\CoordinadorFacultad\Seccion;
 use App\Models\Estudiante\Alumnos;
 use App\Models\Estudiante\DetalleInscripcion;
@@ -15,6 +17,11 @@ class InscribirMateriaAction
     public function execute(Alumnos $alumno, Seccion $seccion, int $cicloLectivoId): DetalleInscripcion
     {
         return DB::transaction(function () use ($alumno, $seccion, $cicloLectivoId) {
+            $ciclo = CicloLectivo::sharedLock()->findOrFail($cicloLectivoId);
+            if ($ciclo->estado !== EstadoCiclo::MATRICULA_ABIERTA) {
+                throw ValidationException::withMessages(['seccion' => 'El período de inscripción está cerrado.']);
+            }
+
             // 1. Inscripción del ciclo (crear o reutilizar)
             $inscripcion = Inscripcion::firstOrCreate(
                 [

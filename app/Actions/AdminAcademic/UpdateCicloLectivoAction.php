@@ -17,20 +17,27 @@ class UpdateCicloLectivoAction
      */
     public function execute(CicloLectivo $ciclo, array $data): CicloLectivo
     {
-        $validator = ActualizarCicloLectivoRules::validate($ciclo, $data);
-
-        if ($validator->fails()) {
-            throw new ValidationException($validator);
-        }
-
         return DB::transaction(function () use ($ciclo, $data) {
-            $ciclo->update([
+            $ciclo = CicloLectivo::lockForUpdate()->findOrFail($ciclo->getKey());
+            $validator = ActualizarCicloLectivoRules::validate($ciclo, $data);
+            if ($validator->fails()) {
+                throw new ValidationException($validator);
+            }
+
+            $cerrar = $data['estado'] === EstadoCiclo::CERRADO->value && $ciclo->estado !== EstadoCiclo::CERRADO;
+            $ciclo->fill([
                 'nombre_ciclo' => $data['nombre_ciclo'],
                 'fecha_inicio' => $data['fecha_inicio'],
                 'fecha_fin'    => $data['fecha_fin'],
                 'numero_ciclo' => $data['numero_ciclo'],
-                'estado'       => $data['estado'],
             ]);
+            if (!$cerrar) {
+                $ciclo->estado = $data['estado'];
+            }
+            $ciclo->save();
+            if ($cerrar) {
+                $ciclo->cerrar();
+            }
 
             return $ciclo->refresh();
         });

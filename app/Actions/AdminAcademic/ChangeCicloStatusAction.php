@@ -18,13 +18,17 @@ class ChangeCicloStatusAction
      */
     public function execute(CicloLectivo $ciclo, EstadoCiclo $nuevoEstado): CicloLectivo
     {
-        $validator = CambiarEstadoCicloRules::validate($ciclo, $nuevoEstado);
-
-        if ($validator->fails()) {
-            throw new ValidationException($validator);
-        }
-
         return DB::transaction(function () use ($ciclo, $nuevoEstado) {
+            $ciclo = CicloLectivo::lockForUpdate()->findOrFail($ciclo->getKey());
+            $validator = CambiarEstadoCicloRules::validate($ciclo, $nuevoEstado);
+            if ($validator->fails()) {
+                throw new ValidationException($validator);
+            }
+            if ($nuevoEstado === EstadoCiclo::CERRADO) {
+                $ciclo->cerrar();
+                return $ciclo;
+            }
+
             $ciclo->estado = $nuevoEstado;
             $ciclo->save();
 

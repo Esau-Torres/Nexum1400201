@@ -2,6 +2,7 @@
 
 namespace App\Actions\CoordinadorFacultad;
 
+use App\Models\Academico\CicloLectivo;
 use App\Models\CoordinadorFacultad\ClaseCompartida;
 use App\Models\CoordinadorFacultad\Grupo;
 use App\Models\CoordinadorFacultad\Seccion;
@@ -14,6 +15,7 @@ class CreateSeccionAction
     public function execute(array $data): Seccion
     {
         return DB::transaction(function () use ($data) {
+            CicloLectivo::exigirCiclosEditables($data['id_ciclo_lectivo']);
             $bloques = $this->resolverBloques($data);
 
             if (empty($bloques)) {
