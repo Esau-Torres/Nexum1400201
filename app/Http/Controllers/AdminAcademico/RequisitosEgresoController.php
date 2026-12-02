@@ -35,9 +35,7 @@ class RequisitosEgresoController extends Controller
 
         $alumnoIds = $alumnos->pluck('alumno_id');
 
-        // ─────────────────────────────────────────────────────────
-        // 1. NIVEL ACADÉMICO POR CARRERA (cacheado 24h, no cambia)
-        // ─────────────────────────────────────────────────────────
+        // 1. Nivel académico por carrera (cacheado 24h, sin objetos)
         $nivelesPorCarrera = Cache::remember('niveles_por_carrera', 86400, function () {
             return DB::table('carreras as c')
                 ->join('niveles_academicos as na', 'c.id_nivel_academico', '=', 'na.nivel_academico_id')
@@ -45,9 +43,7 @@ class RequisitosEgresoController extends Controller
                 ->toArray();
         });
 
-        // ─────────────────────────────────────────────────────────
-        // 2. UV GANADAS POR ALUMNO (1 sola query para todos)
-        // ─────────────────────────────────────────────────────────
+        // 2. UV ganadas por alumno (1 query)
         $uvGanadasPorAlumno = DB::table('detalle_inscripcion as di')
             ->join('inscripciones as i', 'di.id_inscripcion', '=', 'i.inscripcion_id')
             ->join('seccion as s', 'di.id_seccion', '=', 's.seccion_id')
@@ -58,9 +54,7 @@ class RequisitosEgresoController extends Controller
             ->selectRaw('i.id_alumno, SUM(m.unidades_valorativas) as uv')
             ->pluck('uv', 'id_alumno');
 
-        // ─────────────────────────────────────────────────────────
-        // 3. ARANCEL SS PAGADO POR ALUMNO (1 sola query para todos)
-        // ─────────────────────────────────────────────────────────
+        // 3. Arancel SS pagado por alumno (1 query)
         $arancelSSPorAlumno = DB::table('pago as p')
             ->join('detalle_pago as dp', 'p.pago_id', '=', 'dp.id_pago')
             ->join('concepto_pago as cp', 'dp.id_concepto', '=', 'cp.concepto_pago_id')
@@ -70,22 +64,33 @@ class RequisitosEgresoController extends Controller
             ->pluck('p.id_alumno')
             ->flip();
 
-        // ─────────────────────────────────────────────────────────
-        // 4. MAP con datos precalculados
-        // ─────────────────────────────────────────────────────────
+        // 4. Map con datos precalculados
         $data = $alumnos->map(function ($alumno) use (
             $validarAction,
             $nivelesPorCarrera,
             $uvGanadasPorAlumno,
             $arancelSSPorAlumno
         ) {
-            $req        = RequisitosEgreso::paraAlumno($alumno->alumno_id);
-            $validacion = $validarAction->execute($alumno);
+            $req = RequisitosEgreso::paraAlumno($alumno->alumno_id);
+
+            // Cache con TTL corto (2 min) y solo campos planos
+            $validacion = Cache::remember(
+                "validacion_egreso_{$alumno->alumno_id}",
+                now()->addMinutes(2),
+                function () use ($validarAction, $alumno) {
+                    $v = $validarAction->execute($alumno);
+                    return [
+                        'puede'              => $v['puede'],
+                        'bloqueadores'       => $v['bloqueadores'],
+                        'elegible_academico' => $v['elegible_academico'],
+                        'detalles'           => $v['detalles'],
+                    ];
+                }
+            );
 
             $nivelCodigo = $nivelesPorCarrera[$alumno->id_carrera] ?? null;
             $uvGanadas   = (int) ($uvGanadasPorAlumno[$alumno->alumno_id] ?? 0);
 
-            // UV mínimas hardcodeadas por nivel (sin query extra)
             $uvMinimas = match ($nivelCodigo) {
                 'LICENCIATURA' => 64,
                 'PROFESORADO'  => 32,

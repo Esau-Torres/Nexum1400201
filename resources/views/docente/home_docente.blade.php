@@ -96,7 +96,7 @@
 
         <!-- ENCABEZADO -->
         <div class="mx-auto w-100 mb-4" style="max-width: 1200px;">
-            <p class="text-muted small text-uppercase fw-semibold mb-1" style="letter-spacing: 1px;">Panel del Docente</p>
+            <p class="text-muted small text-uppercase fw-semibold mb-1" style="letter-spacing: 1px;">PANEL DEL DOCENTE</p>
             <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
                 <h1 class="h2 fw-bold mb-2" style="letter-spacing: -0.5px;">
                     Hola, {{ auth()->user()->name }}

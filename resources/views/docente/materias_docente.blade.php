@@ -13,7 +13,7 @@
                     <i class="fa-solid fa-chalkboard-user text-danger fs-3"></i>
                 </div>
                 <div>
-                    <h1 class="display-6 fw-bold mb-1" style="letter-spacing: -0.5px;">Tus Materias</h1>
+                    <h1 class="display-6 fw-bold mb-1" style="letter-spacing: -0.5px;">TUS MATERIAS</h1>
                     <p class="text-muted mb-0">Gestiona tus cursos asignados del ciclo actual.</p>
                 </div>
             </div>
