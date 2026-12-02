@@ -98,7 +98,7 @@
                         <th class="text-center">Nota mín.</th>
                         <th class="text-center">Máx. reprob.</th>
                         <th class="text-center">CUM mín.</th>
-                        <th class="text-center">UV horas sociales</th>
+                        <th class="text-center">Cant. horas sociales</th>
                         <th class="text-center">UV egreso</th>
                         <th class="text-end">Acciones</th>
                     </tr>
@@ -396,7 +396,7 @@
 
                 <div class="row g-3">
                     <div class="col-12 col-sm-6">
-                        <label for="inpUvHs" class="ra-form-label">UV horas sociales</label>
+                        <label for="inpUvHs" class="ra-form-label">Cant. horas sociales</label>
                         <div class="ra-input-with-icon">
                             <i class="bi bi-people"></i>
                             <input type="number"

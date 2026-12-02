@@ -55,7 +55,7 @@
                 <div class="col-md-3 d-flex align-items-end">
                     <div class="text-muted small w-100">
                         <i class="bi bi-info-circle me-1"></i>
-                        <span id="contador-resultados">{{ $beneficios->total() }}</span> resultado(s)
+                        <span id="contador-resultados">{{ $beneficios->count() }}</span> resultado(s)
                     </div>
                 </div>
             </div>
@@ -530,11 +530,6 @@
                 </div>
             </div>
         @endforelse
-    </div>
-
-    {{-- Paginación --}}
-    <div class="mt-4 d-flex justify-content-end">
-        {{ $beneficios->links() }}
     </div>
 
 </div>

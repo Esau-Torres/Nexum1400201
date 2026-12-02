@@ -41,74 +41,64 @@
     {{-- BARRA DE BÚSQUEDA Y FILTROS --}}
     <div class="card  border-0 shadow-sm mb-4">
         <div class="card-body p-4">
-            <form method="GET" action="{{ route('admin-academico.ciclolectivo.ciclo') }}" id="filterForm">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-4">
-                        <label for="search" class="form-label small fw-semibold text-secondary">
-                            <i class="bi bi-search me-1"></i>Buscar
-                        </label>
-                        <input type="text" class="form-control" id="search" name="search"
-                               value="{{ request('search') }}"
-                               placeholder="Nombre del ciclo o año...">
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="estado" class="form-label small fw-semibold text-secondary">Estado</label>
-                        <select name="estado" id="estado" class="form-select">
-                            <option value="">Todos</option>
-                            @foreach ($estados as $estado)
-                                <option value="{{ $estado->value }}" @selected(request('estado') === $estado->value)>
-                                    {{ $estado->label() }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="numero_ciclo" class="form-label small fw-semibold text-secondary">Ciclo</label>
-                        <select name="numero_ciclo" id="numero_ciclo" class="form-select">
-                            <option value="">Todos</option>
-                            @foreach ($tiposCiclo as $tipo)
-                                <option value="{{ $tipo->value }}" @selected(request('numero_ciclo') === $tipo->value)>
-                                    {{ $tipo->label() }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="anio" class="form-label small fw-semibold text-secondary">Año</label>
-                        <select name="anio" id="anio" class="form-select">
-                            <option value="">Todos</option>
-                            @foreach ($anios as $anio)
-                                <option value="{{ $anio }}" @selected(request('anio') == $anio)>{{ $anio }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-md-2 d-flex gap-2">
-                        <button type="submit" class="btn btn-danger flex-grow-1">
-                            <i class="bi bi-funnel-fill me-1"></i>Filtrar
-                        </button>
-                        <a href="{{ route('admin-academico.ciclolectivo.ciclo') }}"
-                           class="btn btn-outline-secondary" title="Limpiar filtros">
-                            <i class="bi bi-x-lg"></i>
-                        </a>
-                    </div>
+            {{-- FILTROS (client-side) --}}
+            <div class="row g-3 align-items-end" id="filtros-ciclos">
+                <div class="col-md-4">
+                    <label for="search" class="form-label small fw-semibold text-secondary">
+                        <i class="bi bi-search me-1"></i>Buscar
+                    </label>
+                    <input type="text" class="form-control" id="search" name="search"
+                        placeholder="Nombre del ciclo o año...">
                 </div>
-            </form>
+
+                <div class="col-md-2">
+                    <label for="estado" class="form-label small fw-semibold text-secondary">Estado</label>
+                    <select name="estado" id="estado" class="form-select">
+                        <option value="">Todos</option>
+                        @foreach ($estados as $estado)
+                            <option value="{{ $estado->value }}">{{ $estado->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="numero_ciclo" class="form-label small fw-semibold text-secondary">Ciclo</label>
+                    <select name="numero_ciclo" id="numero_ciclo" class="form-select">
+                        <option value="">Todos</option>
+                        @foreach ($tiposCiclo as $tipo)
+                            <option value="{{ $tipo->value }}">{{ $tipo->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="anio" class="form-label small fw-semibold text-secondary">Año</label>
+                    <select name="anio" id="anio" class="form-select">
+                        <option value="">Todos</option>
+                        @foreach ($anios as $anio)
+                            <option value="{{ $anio }}">{{ $anio }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="button" id="btn-limpiar-filtros" class="btn btn-outline-secondary w-100" title="Limpiar filtros">
+                        <i class="bi bi-x-lg me-1"></i>Limpiar
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
-    @if (request()->anyFilled(['search', 'estado', 'numero_ciclo', 'anio']))
-        <div class="alert alert-light border d-flex align-items-center gap-2 mb-3">
-            <i class="bi bi-info-circle text-danger"></i>
-            <span class="small">Mostrando <strong>{{ $ciclos->total() }}</strong> resultado(s) con los filtros aplicados.</span>
-        </div>
-    @endif
+    <div class="alert alert-light border d-flex align-items-center gap-2 mb-3" id="contador-wrapper">
+        <i class="bi bi-info-circle text-danger"></i>
+        <span class="small">
+            Mostrando <strong id="contador-ciclos">{{ $ciclos->count() }}</strong> ciclo(s).
+        </span>
+    </div>
 
     {{-- GRID DE CICLOS --}}
-    <div class="row g-4">
+    <div class="row g-4" id="grid-ciclos">
         @forelse ($ciclos as $ciclo)
             @php
                 $esCerradoTerminal = $ciclo->estado === \App\Enums\EstadoCiclo::CERRADO
@@ -116,7 +106,11 @@
                 $esCerradoReabrible = $ciclo->estado === \App\Enums\EstadoCiclo::CERRADO && !$esCerradoTerminal;
             @endphp
 
-            <div class="col-md-6 col-lg-4">
+            <div class="col-md-6 col-lg-4 card-ciclo"
+                data-nombre="{{ strtolower($ciclo->nombre_ciclo) }}"
+                data-anio="{{ $ciclo->anio }}"
+                data-estado="{{ $ciclo->estado->value }}"
+                data-numero="{{ $ciclo->numero_ciclo->value }}">
                 <div class="card stat-card stat-card-light h-100">
                     <div class="card-body p-4 d-flex flex-column">
                         <div class="d-flex justify-content-between align-items-start mb-3">
@@ -380,32 +374,15 @@
                 </div>
             @endif
         @empty
-            {{-- ESTADO VACÍO --}}
             <div class="col-12">
                 <div class="card stat-card stat-card-light border-0">
                     <div class="card-body text-center py-5">
                         <div class="stat-icon-circle mx-auto mb-3" style="width: 72px; height: 72px; font-size: 2rem;">
                             <i class="bi bi-calendar-x"></i>
                         </div>
-                        <h4 class="fw-bold text-dark mb-2">
-                            @if(request()->anyFilled(['search', 'estado', 'numero_ciclo', 'anio']))
-                                No se encontraron ciclos con esos filtros
-                            @else
-                                No hay ciclos lectivos registrados
-                            @endif
-                        </h4>
-                        <p class="text-muted mb-4">
-                            @if(request()->anyFilled(['search', 'estado', 'numero_ciclo', 'anio']))
-                                Intente ajustar los filtros o limpiar la búsqueda.
-                            @else
-                                Comience creando un nuevo ciclo para el año académico.
-                            @endif
-                        </p>
-                        @if(request()->anyFilled(['search', 'estado', 'numero_ciclo', 'anio']))
-                            <a href="{{ route('admin-academico.ciclolectivo.ciclo') }}" class="btn btn-outline-danger">
-                                <i class="bi bi-x-lg me-1"></i>Limpiar Filtros
-                            </a>
-                        @elseif ($puedeCrearCiclo)
+                        <h4 class="fw-bold text-dark mb-2">No hay ciclos lectivos registrados</h4>
+                        <p class="text-muted mb-4">Comience creando un nuevo ciclo para el año académico.</p>
+                        @if ($puedeCrearCiclo)
                             <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#createCicloModal">
                                 <i class="bi bi-plus-circle me-1"></i>Crear Primer Ciclo
                             </button>
@@ -416,12 +393,17 @@
         @endforelse
     </div>
 
-    {{-- PAGINACIÓN --}}
-    @if($ciclos->hasPages())
-        <div class="mt-4 d-flex justify-content-center">
-            {{ $ciclos->links() }}
+    {{-- Mensaje cuando el filtro no coincide con nada --}}
+    <div id="sin-resultados" class="text-center py-5 d-none">
+        <div class="stat-icon-circle mx-auto mb-3" style="width: 72px; height: 72px; font-size: 2rem;">
+            <i class="bi bi-search"></i>
         </div>
-    @endif
+        <h4 class="fw-bold text-dark mb-2">No se encontraron ciclos con esos filtros</h4>
+        <p class="text-muted mb-4">Intente ajustar los filtros o limpiar la búsqueda.</p>
+        <button type="button" class="btn btn-outline-danger" onclick="document.getElementById('btn-limpiar-filtros').click()">
+            <i class="bi bi-x-lg me-1"></i>Limpiar Filtros
+        </button>
+    </div>
 
     {{-- ============================================= --}}
     {{-- MODAL CREAR CICLO --}}
@@ -512,3 +494,75 @@
     @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const inputSearch  = document.getElementById('search');
+    const selectEstado = document.getElementById('estado');
+    const selectNumero = document.getElementById('numero_ciclo');
+    const selectAnio   = document.getElementById('anio');
+    const btnLimpiar   = document.getElementById('btn-limpiar-filtros');
+    const contador     = document.getElementById('contador-ciclos');
+    const cards        = document.querySelectorAll('.card-ciclo');
+
+    if (!cards.length) return;
+
+    function filtrar() {
+        const q      = (inputSearch?.value || '').trim().toLowerCase();
+        const estado = selectEstado?.value || '';
+        const numero = selectNumero?.value || '';
+        const anio   = selectAnio?.value   || '';
+
+        let visibles = 0;
+
+        cards.forEach(card => {
+            const nombre = card.dataset.nombre || '';
+            const anioC  = card.dataset.anio   || '';
+            const estC   = card.dataset.estado || '';
+            const numC   = card.dataset.numero || '';
+
+            const coincideTexto  = q === '' || nombre.includes(q) || anioC.includes(q);
+            const coincideEstado = estado === '' || estC === estado;
+            const coincideNumero = numero === '' || numC === numero;
+            const coincideAnio   = anio === ''   || anioC === anio;
+
+            const visible = coincideTexto && coincideEstado && coincideNumero && coincideAnio;
+            card.style.display = visible ? '' : 'none';
+            if (visible) visibles++;
+        });
+
+        if (contador) contador.textContent = visibles;
+
+        const sinResultados = document.getElementById('sin-resultados');
+        if (sinResultados) {
+            sinResultados.classList.toggle('d-none', visibles > 0 || cards.length === 0);
+        }
+        
+    }
+
+    // Debounce para el input de búsqueda
+    let timeout;
+    inputSearch?.addEventListener('input', () => {
+        clearTimeout(timeout);
+        timeout = setTimeout(filtrar, 150);
+    });
+
+    selectEstado?.addEventListener('change', filtrar);
+    selectNumero?.addEventListener('change', filtrar);
+    selectAnio?.addEventListener('change', filtrar);
+
+    // Botón limpiar
+    btnLimpiar?.addEventListener('click', () => {
+        if (inputSearch)  inputSearch.value  = '';
+        if (selectEstado) selectEstado.value = '';
+        if (selectNumero) selectNumero.value = '';
+        if (selectAnio)   selectAnio.value   = '';
+        filtrar();
+    });
+
+    // Inicializar contador
+    filtrar();
+});
+</script>
+@endpush

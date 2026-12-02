@@ -26,21 +26,21 @@
             <button class="nav-link active" id="tab-activos-btn" data-bs-toggle="tab" data-bs-target="#tab-activos" type="button" role="tab">
                 <i class="bi bi-play-circle-fill me-1"></i>
                 Procesos Activos
-                <span class="badge bg-danger ms-1">{{ $procesosActivos->total() }}</span>
+                <span class="badge bg-danger ms-1" id="badge-activos">{{ $procesosActivos->count() }}</span>
             </button>
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="tab-egresados-btn" data-bs-toggle="tab" data-bs-target="#tab-egresados" type="button" role="tab">
                 <i class="bi bi-person-plus-fill me-1"></i>
                 Egresados sin Proceso
-                <span class="badge bg-warning text-dark ms-1">{{ $egresadosSinProceso->count() }}</span>
+                <span class="badge bg-warning text-dark ms-1" id="badge-egresados">{{ $egresadosSinProceso->count() }}</span>
             </button>
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="tab-historicos-btn" data-bs-toggle="tab" data-bs-target="#tab-historicos" type="button" role="tab">
                 <i class="bi bi-clock-history me-1"></i>
                 Históricos
-                <span class="badge bg-secondary ms-1">{{ $procesosHistoricos->total() }}</span>
+                <span class="badge bg-secondary ms-1" id="badge-historicos">{{ $procesosHistoricos->count() }}</span>
             </button>
         </li>
     </ul>
@@ -52,37 +52,31 @@
         {{-- ═══════════════════════════════════════════════════════════ --}}
         <div class="tab-pane fade show active" id="tab-activos" role="tabpanel">
 
-            {{-- Filtros --}}
-            <form method="GET" action="{{ route('admin-academico.graduacion.index') }}" class="card border-0 shadow-sm p-3 mb-3">
-                <input type="hidden" name="tab" value="activos">
-                <div class="row g-2">
-                    <div class="col-md-4">
-                        <select name="estado" class="form-select">
-                            <option value="">Todos los estados</option>
-                            @foreach($estados as $e)
-                                <option value="{{ $e->value }}" {{ request('estado') === $e->value ? 'selected' : '' }}>
-                                    {{ $e->label() }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <select name="modalidad" class="form-select">
-                            <option value="">Todas las modalidades</option>
-                            @foreach($modalidades as $m)
-                                <option value="{{ $m->value }}" {{ request('modalidad') === $m->value ? 'selected' : '' }}>
-                                    {{ $m->label() }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <button type="submit" class="btn btn-danger w-100">
-                            <i class="bi bi-funnel me-1"></i> Filtrar
-                        </button>
-                    </div>
+        <div class="card border-0 shadow-sm p-3 mb-3">
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <select id="filtro-estado" class="form-select">
+                        <option value="">Todos los estados</option>
+                        @foreach($estados as $e)
+                            <option value="{{ $e->value }}">{{ $e->label() }}</option>
+                        @endforeach
+                    </select>
                 </div>
-            </form>
+                <div class="col-md-4">
+                    <select id="filtro-modalidad" class="form-select">
+                        <option value="">Todas las modalidades</option>
+                        @foreach($modalidades as $m)
+                            <option value="{{ $m->value }}">{{ $m->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <button type="button" id="btn-limpiar-filtros-grad" class="btn btn-outline-secondary w-100">
+                        <i class="bi bi-x-lg me-1"></i> Limpiar
+                    </button>
+                </div>
+            </div>
+        </div>
 
             {{-- Tabla activos --}}
             <div class="card border-0 shadow-sm">
@@ -103,7 +97,9 @@
                         </thead>
                         <tbody>
                             @forelse($procesosActivos as $p)
-                                <tr>
+                                <tr class="fila-proceso-activo"
+                                    data-estado="{{ $p->estado_proceso->value }}"
+                                    data-modalidad="{{ $p->modalidad->value }}">
                                     <td><code class="small">{{ $p->alumno->codigo_estudiante }}</code></td>
                                     <td>
                                         <div class="fw-semibold small">{{ $p->alumno->usuario?->name }}</div>
@@ -175,11 +171,6 @@
                         </tbody>
                     </table>
                 </div>
-                @if($procesosActivos->hasPages())
-                    <div class="card-footer bg-white border-0">
-                        {{ $procesosActivos->appends(request()->query())->links() }}
-                    </div>
-                @endif
             </div>
         </div>
 
@@ -299,7 +290,9 @@
                         </thead>
                         <tbody>
                             @forelse($procesosHistoricos as $p)
-                                <tr>
+                                <tr class="fila-proceso-historico"
+                                    data-estado="{{ $p->estado_proceso->value }}"
+                                    data-modalidad="{{ $p->modalidad->value }}">
                                     <td><code class="small">{{ $p->alumno->codigo_estudiante }}</code></td>
                                     <td>
                                         <div class="fw-semibold small">{{ $p->alumno->usuario?->name }}</div>
@@ -344,11 +337,6 @@
                         </tbody>
                     </table>
                 </div>
-                @if($procesosHistoricos->hasPages())
-                    <div class="card-footer bg-white border-0">
-                        {{ $procesosHistoricos->appends(request()->query())->links() }}
-                    </div>
-                @endif
             </div>
         </div>
     </div>
@@ -578,6 +566,65 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+
+    /* ═══════════════════════════════════════════════════════
+    *  MÓDULO 0 · FILTRADO CLIENT-SIDE DE PROCESOS
+    * ═══════════════════════════════════════════════════════ */
+    (function initFiltrosProcesos() {
+        const selectEstado    = document.getElementById('filtro-estado');
+        const selectModalidad = document.getElementById('filtro-modalidad');
+        const btnLimpiar      = document.getElementById('btn-limpiar-filtros-grad');
+
+        if (!selectEstado || !selectModalidad) return;
+
+        function filtrar() {
+            const estado    = selectEstado.value;
+            const modalidad = selectModalidad.value;
+
+            let visiblesActivos = 0;
+
+            document.querySelectorAll('.fila-proceso-activo').forEach(tr => {
+                const est = tr.dataset.estado || '';
+                const mod = tr.dataset.modalidad || '';
+
+                const visible = (estado === '' || est === estado)
+                            && (modalidad === '' || mod === modalidad);
+
+                tr.style.display = visible ? '' : 'none';
+                if (visible) visiblesActivos++;
+            });
+
+            let visiblesHistoricos = 0;
+
+            document.querySelectorAll('.fila-proceso-historico').forEach(tr => {
+                const est = tr.dataset.estado || '';
+                const mod = tr.dataset.modalidad || '';
+
+                const visible = (estado === '' || est === estado)
+                            && (modalidad === '' || mod === modalidad);
+
+                tr.style.display = visible ? '' : 'none';
+                if (visible) visiblesHistoricos++;
+            });
+
+            const badgeActivos    = document.getElementById('badge-activos');
+            const badgeHistoricos = document.getElementById('badge-historicos');
+
+            if (badgeActivos)    badgeActivos.textContent    = visiblesActivos;
+            if (badgeHistoricos) badgeHistoricos.textContent = visiblesHistoricos;
+        }
+
+        selectEstado.addEventListener('change', filtrar);
+        selectModalidad.addEventListener('change', filtrar);
+
+        btnLimpiar?.addEventListener('click', () => {
+            selectEstado.value    = '';
+            selectModalidad.value = '';
+            filtrar();
+        });
+
+        filtrar();
+    })();
 
     /* ═══════════════════════════════════════════════════════
      *  MÓDULO 1 · MODAL REGISTRAR

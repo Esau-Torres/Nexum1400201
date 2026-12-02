@@ -106,7 +106,8 @@
                                                 data-carnet="{{ $alumno->codigo_estudiante }}"
                                                 data-nivel="{{ $row['nivel'] }}"
                                                 data-uv-ganadas="{{ $row['uv_ganadas'] }}"
-                                                data-uv-minimas="{{ $row['uv_minimas'] }}"
+                                                data-uv-minimas-hs="{{ $row['uv_minimas_hs'] }}"
+                                                data-uv-minimas-pas="{{ $row['uv_minimas_pas'] }}"
                                                 data-puede-hs="{{ $row['puede_hs'] ? '1' : '0' }}"
                                                 data-puede-pas="{{ $row['puede_pas'] ? '1' : '0' }}"
                                                 data-horas="{{ $req->horas_sociales_completadas }}"
@@ -257,7 +258,13 @@
                     </small>
                     <div class="mt-2">
                         <span class="badge bg-light text-dark">
-                            UV: <span id="gUvGanadas"></span> / <span id="gUvMinimas"></span>
+                            UV ganadas: <span id="gUvGanadas"></span>
+                        </span>
+                        <span class="badge bg-light text-dark">
+                            UV mín. horas sociales: <span id="gUvMinimasHs"></span>
+                        </span>
+                        <span class="badge bg-light text-dark">
+                            UV mín. pasantía: <span id="gUvMinimasPas"></span>
                         </span>
                         <span id="gAvisoUv" class="badge bg-warning text-dark d-none">
                             <i class="bi bi-exclamation-triangle-fill"></i> UV insuficientes
@@ -675,8 +682,11 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('gNombre').textContent    = btn.getAttribute('data-nombre');
         document.getElementById('gCarnet').textContent    = btn.getAttribute('data-carnet');
         document.getElementById('gNivel').textContent     = btn.getAttribute('data-nivel') || '—';
-        document.getElementById('gUvGanadas').textContent = btn.getAttribute('data-uv-ganadas');
-        document.getElementById('gUvMinimas').textContent = btn.getAttribute('data-uv-minimas');
+        
+        document.getElementById('gUvGanadas').textContent    = btn.getAttribute('data-uv-ganadas');
+        document.getElementById('gUvMinimasHs').textContent  = btn.getAttribute('data-uv-minimas-hs');
+        document.getElementById('gUvMinimasPas').textContent = btn.getAttribute('data-uv-minimas-pas');
+
         document.getElementById('gAvisoUv').classList.toggle('d-none', puedeHs && puedePas);
 
          if (!elegible) {
