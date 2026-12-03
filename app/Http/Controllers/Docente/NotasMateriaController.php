@@ -4,18 +4,14 @@ namespace App\Http\Controllers\Docente;
 
 use App\Http\Controllers\Controller;
 use App\Enums\EstadoCiclo;
-use App\Models\Academico\Calificacion;
 use App\Models\Academico\ConfiguracionAcademica;
 use App\Models\Academico\CategoriaEvaluacion;
-use App\Models\Academico\Evaluaciones;
 use App\Models\Academico\PeriodoEvaluacion;
 use App\Models\CoordinadorFacultad\Seccion;
 use App\Models\Estudiante\DetalleInscripcion;
 use App\Actions\Teacher\StoreCalificacionesAction;
-use App\Rules\StoreCalificacionesRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class NotasMateriaController extends Controller
 {
@@ -31,97 +27,15 @@ class NotasMateriaController extends Controller
             abort(403, 'No tienes un perfil de docente asociado.');
         }
 
-        // 1. Obtener la sección con sus relaciones
-        $seccion = Seccion::with(['materia', 'cicloLectivo'])
-            ->where('seccion_id', $seccionId)
-            ->where('id_docente', $docente->docente_id)
-            ->first();
-
-        if (!$seccion) {
-            abort(403, 'No tienes permiso para acceder a esta sección.');
-        }
-
-        $cerrado = $seccion->cicloLectivo->estado === EstadoCiclo::CERRADO;
-
-        // 2. Obtener períodos del ciclo de esta sección (ordenados)
-        $periodos = PeriodoEvaluacion::where('id_ciclo_lectivo', $seccion->id_ciclo_lectivo)
-            ->when(!$cerrado, fn ($q) => $q->where('estado', 'ACTIVO'))
-            ->orderBy('numero_periodo')
-            ->get();
-
-        // 3. Obtener categorías de la sección, con sus evaluaciones
-        $categorias = CategoriaEvaluacion::with(['evaluaciones' => function ($query) {
-            $query->orderBy('evaluacion_id');
-        }])
-            ->where('id_seccion', $seccionId)
-            ->whereIn('id_periodo_evaluacion', $periodos->pluck('periodo_evaluacion_id'))
-            ->get()
-            ->groupBy('id_periodo_evaluacion');
-
-        // 4. Obtener estudiantes inscritos con sus calificaciones
-        $detalleInscripciones = DetalleInscripcion::with([
-            'inscripcion.alumno.usuario',
-            'calificaciones' => function ($query) use ($seccionId) {
-                // Solo traer calificaciones de evaluaciones de esta sección
-                $query->whereHas('evaluacion.categoria', function ($q) use ($seccionId) {
-                    $q->where('id_seccion', $seccionId);
-                });
-            },
-        ])
-            ->where('id_seccion', $seccionId)
-            ->whereIn('estado_materia', $cerrado ? ['APROBADA', 'REPROBADA'] : ['CURSANDO'])
-            ->get()
-            ->sortBy(fn($d) => optional(optional(optional($d->inscripcion)->alumno)->usuario)->name ?? '');
-
-        // 5. Armar array de evaluaciones agrupadas por período para la vista
-        $evaluacionesPorPeriodo = [];
-        foreach ($periodos as $periodo) {
-            $cats = $categorias->get($periodo->periodo_evaluacion_id, collect());
-            $evaluacionesPorPeriodo[$periodo->periodo_evaluacion_id] = [
-                'periodo' => $periodo,
-                'categorias' => $cats,
-            ];
-        }
-
-        // 6. Preparar datos de estudiantes con notas mapeadas por evaluación
-        $minimas = ConfiguracionAcademica::whereIn('id_carrera', $detalleInscripciones->pluck('inscripcion.alumno.id_carrera')->unique())
-            ->pluck('nota_minima_aprobatoria', 'id_carrera');
-        $estudiantes = $detalleInscripciones->map(function ($detalle) use ($minimas) {
-            $alumno = $detalle->inscripcion?->alumno;
-            $usuario = $alumno?->usuario;
-
-            $notas = [];
-            foreach ($detalle->calificaciones as $calif) {
-                $notas[$calif->id_evaluacion] = $calif->nota;
-            }
-
-            return (object) [
-                'detalle_inscripcion_id' => $detalle->detalle_inscripcion_id,
-                'nombre' => $usuario?->name ?? 'Sin nombre',
-                'nota_oficial' => $detalle->promedio_final,
-                'estado_materia' => $detalle->estado_materia,
-                'nota_minima' => $minimas->get($alumno?->id_carrera, 6),
-                'codigo' => $alumno?->codigo_estudiante ?? 'S/C',
-                'notas' => $notas,
-            ];
-        })->values();
-
-        // 7. Preparar datos de la materia para la vista
-        $materia = [
-            'nombre' => $seccion->materia->nombre ?? 'Sin nombre',
-            'codigo' => $seccion->materia->codigo_materia ?? 'S/C',
-            'grupo' => $seccion->nombre_grupo,
-            'ciclo' => $seccion->cicloLectivo?->nombre_ciclo ?? '',
-            'total_estudiantes' => $estudiantes->count(),
-        ];
+        $datos = $this->cargarDatosNotas($seccionId, $docente->docente_id);
 
         return view('docente.notas_materia', [
-            'materia' => $materia,
-            'cerrado' => $cerrado,
+            'materia' => $datos['materia'],
+            'cerrado' => $datos['cerrado'],
             'seccionId' => $seccionId,
-            'evaluacionesPorPeriodo' => $evaluacionesPorPeriodo,
-            'estudiantes' => $estudiantes,
-            'periodos' => $periodos,
+            'evaluacionesPorPeriodo' => $datos['evaluacionesPorPeriodo'],
+            'estudiantes' => $datos['estudiantes'],
+            'periodos' => $datos['periodos'],
         ]);
     }
 
@@ -132,7 +46,6 @@ class NotasMateriaController extends Controller
     {
         $user = Auth::user();
 
-        // Validar la estructura del request
         $validated = $request->validate([
             'evaluaciones' => ['required', 'array', 'min:1'],
             'evaluaciones.*.evaluacion_id' => ['required', 'integer', 'exists:evaluaciones,evaluacion_id'],
@@ -159,7 +72,6 @@ class NotasMateriaController extends Controller
         $totalUpdated = 0;
         $errores = [];
 
-        // Procesar cada evaluación
         foreach ($validated['evaluaciones'] as $evaluacionData) {
             $resultado = $action->handle(
                 $seccionId,
@@ -177,7 +89,6 @@ class NotasMateriaController extends Controller
             $totalUpdated += $resultado['updated'];
         }
 
-        // Retornar respuesta JSON para el fetch del frontend
         if (empty($errores)) {
             return response()->json([
                 'success' => true,
@@ -193,6 +104,33 @@ class NotasMateriaController extends Controller
             'created' => $totalCreated,
             'updated' => $totalUpdated,
         ], 422);
+    }
+
+    /**
+     * Muestra la vista imprimible de todas las notas de la sección.
+     */
+    public function descargarPdf(int $seccionId)
+    {
+        $user = Auth::user();
+        $docente = $user->docente;
+
+        if (!$docente) {
+            abort(403, 'No tienes un perfil de docente asociado.');
+        }
+
+        $datos = $this->cargarDatosNotas($seccionId, $docente->docente_id);
+
+        return view('docente.notas_pdf', [
+            'seccion' => $datos['seccion'],
+            'docenteNombre' => $user->name,
+            'docenteCodigo' => $docente->codigo_empleado ?? 'S/C',
+            'evaluacionesPorPeriodo' => $datos['evaluacionesPorPeriodo'],
+            'estudiantes' => $datos['estudiantes'],
+            'fechaGeneracion' => now()->format('d/m/Y H:i'),
+            'totalAprobados' => $datos['totalAprobados'],
+            'totalReprobados' => $datos['totalReprobados'],
+            'promedioGeneral' => $datos['promedioGeneral'],
+        ]);
     }
 
     /**
@@ -218,5 +156,130 @@ class NotasMateriaController extends Controller
             'docenteCodigo' => $docente->codigo_empleado ?? 'S/C',
             'fechaGeneracion' => now()->format('d/m/Y H:i'),
         ]);
+    }
+
+    /**
+     * Método privado que carga todos los datos necesarios para las vistas de notas.
+     * Reutilizado por index() y descargarPdf() para evitar duplicar código.
+     */
+    private function cargarDatosNotas(int $seccionId, int $docenteId): array
+    {
+        // 1. Obtener la sección con sus relaciones
+        $seccion = Seccion::with(['materia', 'cicloLectivo'])
+            ->where('seccion_id', $seccionId)
+            ->where('id_docente', $docenteId)
+            ->first();
+
+        if (!$seccion) {
+            abort(403, 'No tienes permiso para acceder a esta sección.');
+        }
+
+        $cerrado = $seccion->cicloLectivo?->estado === EstadoCiclo::CERRADO;
+
+        // 2. Obtener períodos del ciclo de esta sección (ordenados)
+        $periodos = PeriodoEvaluacion::where('id_ciclo_lectivo', $seccion->id_ciclo_lectivo)
+            ->when(!$cerrado, fn($q) => $q->where('estado', 'ACTIVO'))
+            ->orderBy('numero_periodo')
+            ->get();
+
+        // 3. Obtener categorías de la sección, con sus evaluaciones
+        $categorias = CategoriaEvaluacion::with(['evaluaciones' => function ($query) {
+            $query->orderBy('evaluacion_id');
+        }])
+            ->where('id_seccion', $seccionId)
+            ->whereIn('id_periodo_evaluacion', $periodos->pluck('periodo_evaluacion_id'))
+            ->get()
+            ->groupBy('id_periodo_evaluacion');
+
+        // 4. Obtener estudiantes inscritos con sus calificaciones
+        $detalleInscripciones = DetalleInscripcion::with([
+            'inscripcion.alumno.usuario',
+            'calificaciones' => function ($query) use ($seccionId) {
+                $query->whereHas('evaluacion.categoria', function ($q) use ($seccionId) {
+                    $q->where('id_seccion', $seccionId);
+                });
+            },
+        ])
+            ->where('id_seccion', $seccionId)
+            ->whereIn('estado_materia', $cerrado ? ['APROBADA', 'REPROBADA'] : ['CURSANDO'])
+            ->get()
+            ->sortBy(fn($d) => optional(optional(optional($d->inscripcion)->alumno)->usuario)->name ?? '');
+
+        // 5. Armar array de evaluaciones agrupadas por período para la vista
+        $evaluacionesPorPeriodo = [];
+        foreach ($periodos as $periodo) {
+            $cats = $categorias->get($periodo->periodo_evaluacion_id, collect());
+            $evaluacionesPorPeriodo[$periodo->periodo_evaluacion_id] = [
+                'periodo' => $periodo,
+                'categorias' => $cats,
+            ];
+        }
+
+        // 6. Preparar datos de estudiantes con notas mapeadas por evaluación
+        $minimas = ConfiguracionAcademica::whereIn('id_carrera', $detalleInscripciones->pluck('inscripcion.alumno.id_carrera')->unique())
+            ->pluck('nota_minima_aprobatoria', 'id_carrera');
+
+        $estudiantes = $detalleInscripciones->map(function ($detalle) use ($minimas) {
+            $alumno = $detalle->inscripcion?->alumno;
+            $usuario = $alumno?->usuario;
+
+            $notas = [];
+            foreach ($detalle->calificaciones as $calif) {
+                $notas[$calif->id_evaluacion] = $calif->nota;
+            }
+
+            return (object) [
+                'detalle_inscripcion_id' => $detalle->detalle_inscripcion_id,
+                'nombre' => $usuario?->name ?? 'Sin nombre',
+                'nota_oficial' => $detalle->promedio_final,
+                'estado_materia' => $detalle->estado_materia,
+                'nota_minima' => $minimas->get($alumno?->id_carrera, 6),
+                'codigo' => $alumno?->codigo_estudiante ?? 'S/C',
+                'notas' => $notas,
+            ];
+        })->values();
+
+        // 7. Calcular estadísticas para el PDF
+        $totalAprobados = 0;
+        $totalReprobados = 0;
+        $sumaPromedios = 0;
+        $totalCalificados = 0;
+
+        foreach ($estudiantes as $est) {
+            if ($est->nota_oficial !== null) {
+                $totalCalificados++;
+                $sumaPromedios += (float) $est->nota_oficial;
+                if ($est->nota_oficial >= ($est->nota_minima ?? 6)) {
+                    $totalAprobados++;
+                } else {
+                    $totalReprobados++;
+                }
+            }
+        }
+
+        $promedioGeneral = $totalCalificados > 0
+            ? round($sumaPromedios / $totalCalificados, 1)
+            : null;
+
+        // 8. Preparar datos de la materia para la vista
+        $materia = [
+            'nombre' => $seccion->materia->nombre ?? 'Sin nombre',
+            'codigo' => $seccion->materia->codigo_materia ?? 'S/C',
+            'grupo' => $seccion->nombre_grupo,
+            'ciclo' => $seccion->cicloLectivo?->nombre_ciclo ?? '',
+            'total_estudiantes' => $estudiantes->count(),
+        ];
+
+        return [
+            'seccion' => $seccion,
+            'materia' => $materia,
+            'cerrado' => $cerrado,
+            'periodos' => $periodos,
+            'evaluacionesPorPeriodo' => $evaluacionesPorPeriodo,
+            'estudiantes' => $estudiantes,
+            'totalAprobados' => $totalAprobados,
+            'totalReprobados' => $totalReprobados,
+            'promedioGeneral' => $promedioGeneral !== null ? number_format($promedioGeneral, 1) : '—',
+        ];
     }
 }

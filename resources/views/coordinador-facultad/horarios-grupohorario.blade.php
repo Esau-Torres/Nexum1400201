@@ -28,10 +28,8 @@
                     <select name="id_ciclo_lectivo" id="filtro-ciclo"
                             class="form-select form-select-sm"
                             style="min-width: 220px;"
-                            onchange="this.form.submit()">
-                        <option value="" {{ is_null($idCicloFiltro) ? 'selected' : '' }}>
-                            Todos los ciclos
-                        </option>
+                            onchange="this.form.submit()"
+                            required>
                         @foreach($ciclosLectivos as $c)
                             <option value="{{ $c->ciclo_lectivo_id }}"
                                 {{ $idCicloFiltro == $c->ciclo_lectivo_id ? 'selected' : '' }}>

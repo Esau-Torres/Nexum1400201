@@ -37,6 +37,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->whereNumber('seccionId')
             ->name('notas.store'); // Nombre final: docente.notas.store
 
+        Route::get('/notas/{seccionId}/pdf', [NotasMateriaController::class, 'descargarPdf'])
+            ->whereNumber('seccionId')
+            ->name('notas.pdf'); // Nombre final: docente.notas.pdf
+
         // ============================================
         // RUTAS DE ASISTENCIA
         // ============================================
