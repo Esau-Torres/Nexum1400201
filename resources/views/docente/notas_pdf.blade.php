@@ -349,38 +349,42 @@
                 @forelse($estudiantes as $estudiante)
                 @php
                 // Calcular promedio_raw al vuelo usando la misma lógica que el JS
+                // (dinámico: no depende de que haya exactamente 6 evaluaciones)
                 $promedioRaw = null;
                 $tieneNotas = false;
+                $total = 0;
 
-                // Ordenar evaluaciones por período y categoría para replicar el cálculo
-                $notasOrdenadas = [];
-                foreach($evaluacionesPorPeriodo as $pId => $pData) {
-                foreach($pData['categorias'] as $cat) {
-                foreach($cat->evaluaciones as $eval) {
-                $notaVal = $estudiante->notas[$eval->evaluacion_id] ?? null;
-                $notasOrdenadas[] = [
-                'periodo' => (float) $pData['periodo']->porcentaje_periodo,
-                'categoria' => (float) $cat->porcentaje_categoria,
-                'actividad' => (float) $eval->porcentaje_actividad,
-                'nota' => $notaVal !== null ? (float) $notaVal : null,
-                ];
-                if ($notaVal !== null) $tieneNotas = true;
-                }
-                }
-                }
+                foreach ($evaluacionesPorPeriodo as $pId => $pData) {
+                    foreach ($pData['categorias'] as $cat) {
+                        foreach ($cat->evaluaciones as $eval) {
+                            $notaVal = $estudiante->notas[$eval->evaluacion_id] ?? null;
 
-                if ($tieneNotas && count($notasOrdenadas) === 6) {
-                // Asumiendo estructura: Lab1, Par1, Lab2, Par2, Lab3, Par3
-                $p1 = ($notasOrdenadas[0]['nota'] ?? 0) * $notasOrdenadas[0]['actividad'] / 100 * $notasOrdenadas[0]['categoria'] / 100 * $notasOrdenadas[0]['periodo'] / 100;
-                $p2 = ($notasOrdenadas[1]['nota'] ?? 0) * $notasOrdenadas[1]['actividad'] / 100 * $notasOrdenadas[1]['categoria'] / 100 * $notasOrdenadas[1]['periodo'] / 100;
-                $p3 = ($notasOrdenadas[2]['nota'] ?? 0) * $notasOrdenadas[2]['actividad'] / 100 * $notasOrdenadas[2]['categoria'] / 100 * $notasOrdenadas[2]['periodo'] / 100;
-                $p4 = ($notasOrdenadas[3]['nota'] ?? 0) * $notasOrdenadas[3]['actividad'] / 100 * $notasOrdenadas[3]['categoria'] / 100 * $notasOrdenadas[3]['periodo'] / 100;
-                $p5 = ($notasOrdenadas[4]['nota'] ?? 0) * $notasOrdenadas[4]['actividad'] / 100 * $notasOrdenadas[4]['categoria'] / 100 * $notasOrdenadas[4]['periodo'] / 100;
-                $p6 = ($notasOrdenadas[5]['nota'] ?? 0) * $notasOrdenadas[5]['actividad'] / 100 * $notasOrdenadas[5]['categoria'] / 100 * $notasOrdenadas[5]['periodo'] / 100;
-                $promedioRaw = $p1 + $p2 + $p3 + $p4 + $p5 + $p6;
+                            if ($notaVal !== null) {
+                                $tieneNotas = true;
+                                $total += (float) $notaVal
+                                    * (float) $eval->porcentaje_actividad
+                                    * (float) $cat->porcentaje_categoria
+                                    * (float) $pData['periodo']->porcentaje_periodo;
+                            }
+                        }
+                    }
                 }
 
-                $notaFinal = $estudiante->nota_oficial;
+                if ($tieneNotas) {
+                    // Los porcentajes están en base 100 cada uno → dividir entre 100^3 = 1,000,000
+                    $promedioRaw = $total / 1000000;
+                }
+
+                // Nota Final: usar la oficial si existe; si no, calcularla desde el promedio raw
+                // (misma lógica del frontend: truncar a 1 decimal, no redondear)
+                if ($estudiante->nota_oficial !== null) {
+                    $notaFinal = (float) $estudiante->nota_oficial;
+                } elseif ($promedioRaw !== null) {
+                    $notaFinal = floor($promedioRaw * 10) / 10;
+                } else {
+                    $notaFinal = null;
+                }
+
                 $notaMinima = $estudiante->nota_minima ?? 6;
                 $esAprobada = $notaFinal !== null ? $notaFinal >= $notaMinima : false;
                 @endphp
@@ -399,7 +403,7 @@
                     @endforeach
                     <td>{{ $promedioRaw !== null ? number_format($promedioRaw, 3) : '—' }}</td>
                     <td class="{{ $notaFinal !== null ? ($esAprobada ? 'nota-aprobada' : 'nota-reprobada') : '' }}">
-                        {{ $notaFinal !== null ? number_format((float) $notaFinal, 1) : '—' }}
+                        {{ $notaFinal !== null ? number_format($notaFinal, 1) : '—' }}
                     </td>
                 </tr>
                 @empty
