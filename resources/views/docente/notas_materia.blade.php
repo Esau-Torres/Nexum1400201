@@ -15,8 +15,8 @@ $columnasOrdenadas[] = $evaluacion;
 
 $totalEstudiantes = count($estudiantes);
 $estadoColumnas = [];
-$anteriorCompleta = true;
 
+// Una columna está "cerrada" SOLO si TODOS los estudiantes tienen nota
 foreach($columnasOrdenadas as $eval) {
 $evaluacionId = $eval->evaluacion_id;
 
@@ -28,25 +28,15 @@ $notasGuardadas++;
 }
 
 $completa = ($notasGuardadas >= $totalEstudiantes);
-$tieneNotas = ($notasGuardadas > 0);
 
-if ($tieneNotas) {
-$esEditable = false;
-$anteriorCompleta = $completa;
-} else {
-if ($anteriorCompleta) {
-$esEditable = true;
-$anteriorCompleta = false;
-} else {
-$esEditable = false;
-$anteriorCompleta = false;
-}
-}
+// La columna es editable si NO está completa (independiente de si tiene algunas notas)
+$esEditable = !$cerrado && !$completa;
 
 $estadoColumnas[$evaluacionId] = [
-'editable' => !$cerrado && $esEditable,
+'editable' => $esEditable,
 'completa' => $completa,
-'tieneNotas' => $tieneNotas,
+'tieneNotas' => $notasGuardadas > 0,
+'faltantes' => $totalEstudiantes - $notasGuardadas,
 ];
 }
 @endphp
@@ -78,6 +68,11 @@ $estadoColumnas[$evaluacionId] = [
                     @if ($cerrado)
                     <span class="badge text-bg-secondary">Ciclo cerrado · Solo lectura</span>
                     @else
+                    <!-- NUEVO: Botón Descargar PDF -->
+                    <a href="{{ route('docente.notas.pdf', $seccionId) }}" target="_blank"
+                        class="btn btn-outline-success rounded-3 px-4">
+                        <i class="fa-solid fa-file-pdf me-2"></i>Descargar PDF
+                    </a>
                     <a href="{{ route('docente.notas.solicitud', $seccionId) }}" target="_blank"
                         class="btn btn-outline-dark rounded-3 px-4">
                         <i class="fa-solid fa-file-signature me-2"></i>SOLICITUD DE CAMBIO DE NOTA
@@ -608,8 +603,8 @@ $estadoColumnas[$evaluacionId] = [
             const centesimas = valor => Math.round(Number(valor) * 100);
             const total = Array.from(inputs).reduce((suma, input, i) => {
                 const pesos = input.dataset;
-                return suma + centesimas(valores[i] ?? 0) * centesimas(pesos.actividad)
-                    * centesimas(pesos.categoria) * centesimas(pesos.periodo);
+                return suma + centesimas(valores[i] ?? 0) * centesimas(pesos.actividad) *
+                    centesimas(pesos.categoria) * centesimas(pesos.periodo);
             }, 0);
             const promedioFinal = total / 1e14;
             const promedioRedondeado = definitiva === undefined ? Math.floor(total / 1e13) / 10 : Number(definitiva);
