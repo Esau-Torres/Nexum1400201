@@ -215,6 +215,21 @@ class NotasMateriaController extends Controller
             ];
         }
 
+        // 5b. Mapa de porcentajes por evaluación (para calcular nota final en PHP)
+        //     Misma fórmula que el JS: nota * %act * %cat * %per / 1,000,000
+        $porcentajesPorEvaluacion = [];
+        foreach ($evaluacionesPorPeriodo as $periodoData) {
+            foreach ($periodoData['categorias'] as $categoria) {
+                foreach ($categoria->evaluaciones as $evaluacion) {
+                    $porcentajesPorEvaluacion[$evaluacion->evaluacion_id] = [
+                        'actividad' => (float) $evaluacion->porcentaje_actividad,
+                        'categoria' => (float) $categoria->porcentaje_categoria,
+                        'periodo'   => (float) $periodoData['periodo']->porcentaje_periodo,
+                    ];
+                }
+            }
+        }
+
         // 6. Preparar datos de estudiantes con notas mapeadas por evaluación
         $minimas = ConfiguracionAcademica::whereIn('id_carrera', $detalleInscripciones->pluck('inscripcion.alumno.id_carrera')->unique())
             ->pluck('nota_minima_aprobatoria', 'id_carrera');
@@ -231,7 +246,7 @@ class NotasMateriaController extends Controller
             return (object) [
                 'detalle_inscripcion_id' => $detalle->detalle_inscripcion_id,
                 'nombre' => $usuario?->name ?? 'Sin nombre',
-                'nota_oficial' => $detalle->promedio_final,
+                'nota_oficial' => $detalle->promedio_final, // null mientras el ciclo está abierto
                 'estado_materia' => $detalle->estado_materia,
                 'nota_minima' => $minimas->get($alumno?->id_carrera, 6),
                 'codigo' => $alumno?->codigo_estudiante ?? 'S/C',
@@ -240,16 +255,47 @@ class NotasMateriaController extends Controller
         })->values();
 
         // 7. Calcular estadísticas para el PDF
+        //    Como nota_oficial es null con el ciclo abierto, recalculamos la nota
+        //    final desde las notas usando la misma fórmula del frontend.
         $totalAprobados = 0;
         $totalReprobados = 0;
         $sumaPromedios = 0;
         $totalCalificados = 0;
 
         foreach ($estudiantes as $est) {
-            if ($est->nota_oficial !== null) {
+            // Nota final: oficial si existe; si no, calcular desde las notas
+            $notaFinal = $est->nota_oficial;
+
+            if ($notaFinal === null && !empty($est->notas)) {
+                $total = 0;
+                $tieneNotas = false;
+
+                foreach ($est->notas as $evaluacionId => $notaVal) {
+                    if ($notaVal === null) {
+                        continue;
+                    }
+                    $p = $porcentajesPorEvaluacion[$evaluacionId] ?? null;
+                    if ($p === null) {
+                        continue;
+                    }
+                    $tieneNotas = true;
+                    $total += (float) $notaVal
+                        * $p['actividad']
+                        * $p['categoria']
+                        * $p['periodo'];
+                }
+
+                if ($tieneNotas) {
+                    $promedioRaw = $total / 1000000;
+                    // Truncar a 1 decimal (igual que el JS: Math.floor(x * 10) / 10)
+                    $notaFinal = floor($promedioRaw * 10) / 10;
+                }
+            }
+
+            if ($notaFinal !== null) {
                 $totalCalificados++;
-                $sumaPromedios += (float) $est->nota_oficial;
-                if ($est->nota_oficial >= ($est->nota_minima ?? 6)) {
+                $sumaPromedios += (float) $notaFinal;
+                if ($notaFinal >= ($est->nota_minima ?? 6)) {
                     $totalAprobados++;
                 } else {
                     $totalReprobados++;
@@ -257,8 +303,9 @@ class NotasMateriaController extends Controller
             }
         }
 
+        // Promedio general: truncado a 1 decimal (igual que redondearEspecial del JS)
         $promedioGeneral = $totalCalificados > 0
-            ? round($sumaPromedios / $totalCalificados, 1)
+            ? floor(($sumaPromedios / $totalCalificados) * 10) / 10
             : null;
 
         // 8. Preparar datos de la materia para la vista
