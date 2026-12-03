@@ -29,25 +29,39 @@ class HorariosController extends Controller
     {
         $ciclosLectivos = CicloLectivo::orderByDesc('fecha_inicio')->get();
 
-        if ($request->has('id_ciclo_lectivo')) {
-            // El usuario eligió explícitamente (puede ser "" para "Todos")
-            $idCicloFiltro = $request->filled('id_ciclo_lectivo')
-                ? (int) $request->input('id_ciclo_lectivo')
-                : null;
-        } else {
-            // Primera carga: usar el ciclo actual (activo, matrícula o configuración)
-            $cicloActual = CicloLectivo::query()
-                ->whereIn('estado', [
-                    EstadoCiclo::ACTIVO,
-                    EstadoCiclo::MATRICULA_ABIERTA,
-                    EstadoCiclo::CONFIGURACION,
-                ])
-                ->orderByDesc('fecha_inicio')
-                ->first();
+        $cicloActual = CicloLectivo::query()
+            ->whereIn('estado', [
+                EstadoCiclo::ACTIVO,
+                EstadoCiclo::MATRICULA_ABIERTA,
+                EstadoCiclo::CONFIGURACION,
+            ])
+            ->orderByDesc('fecha_inicio')
+            ->first();
 
-            $idCicloFiltro = $cicloActual?->ciclo_lectivo_id;
+        if ($request->filled('id_ciclo_lectivo')) {
+            $idCicloFiltro = (int) $request->input('id_ciclo_lectivo');
+        } elseif ($cicloActual) {
+            // Hay ciclo actual → usarlo
+            $idCicloFiltro = $cicloActual->ciclo_lectivo_id;
+        } else {
+            // No hay ciclo actual (todos cerrados) → usar el más reciente (aunque esté cerrado)
+            $idCicloFiltro = $ciclosLectivos->first()?->ciclo_lectivo_id;
         }
 
+        // Si no hay NINGÚN ciclo en la BD, devolver vacío
+        if (!$idCicloFiltro) {
+            return view('coordinador-facultad.horarios-grupohorario', [
+                'ciclosLectivos'   => $ciclosLectivos,
+                'horarios'         => collect(),
+                'ciclosParaCrear'  => $ciclosLectivos->filter(fn ($c) => $c->estado !== EstadoCiclo::CERRADO)->values(),
+                'grupos'           => collect(),
+                'horariosPorCiclo' => collect(),
+                'dias'             => DiaSemana::ordenados(),
+                'jornadas'         => TipoJornada::cases(),
+                'idCicloFiltro'    => null,
+                'cicloActual'      => null,
+            ]);
+        }
         // ============================================================
         // HORARIOS
         // ============================================================
